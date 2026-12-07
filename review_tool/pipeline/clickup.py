@@ -7,6 +7,7 @@
     python -m review_tool clickup --out DIR          # 换输出目录
     python -m review_tool clickup --list <CLICKUP_LIST_ID>   # 只取指定 list（可重复，ID 见 config.LIST_*）
     python -m review_tool clickup --with-habits      # 素材附习惯状态，并同步 habit_logs
+    python -m review_tool clickup --no-fillin        # 不拉主观填充卡段
 
 三条边界（改本模块前先看）
 --------------------------
@@ -36,11 +37,16 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
 import sys
 import urllib.error
 
 from ..config import (
     CLICKUP_BASE_URL,
+    FILLIN_FIELDS,
+    FILLIN_TASK_PREFIX,
+    FILLIN_TEMPLATE_KEYS,
+    LIST_FILLIN,
     CLICKUP_DAILY_IDS,
     CLICKUP_INBOX_PREFIX,
     CLICKUP_LIST_META,
@@ -257,6 +263,77 @@ def select_habits(tasks: list[dict], *, items: list[dict] | None = None) -> list
     return sorted(out, key=lambda h: (h["habit_key"], h["name"]))
 
 
+# -------------------------------------------------------- 主观填充卡（v1.108.0）
+# 任务名格式：`填充卡 YYYY-MM-DD`；日期从**任务名**取，不看 due_date / date_closed
+# （填充卡不是「完成的行为流水」，它是当日的主观填报容器，可能一直开着）。
+_FILLIN_DATE_RE = re.compile(
+    r"(?:^|\s)" + re.escape(FILLIN_TASK_PREFIX) + r"\s+(\d{4}-\d{2}-\d{2})(?:\s|$)"
+)
+
+
+def fillin_date(t: dict) -> str | None:
+    """从填充卡任务名里取归属日；不匹配返回 None。"""
+    m = _FILLIN_DATE_RE.search(_name(t))
+    return m.group(1) if m else None
+
+
+def parse_fillin(tasks: list[dict], day: str) -> dict | None:
+    """取目标日的填充卡，解析 description 的 `key: value` 行为字段字典。
+
+    返回 ``{"task": t, "fields": {字段中文名: 值}, "missing": [...], "raw": str}``；
+    无匹配任务返回 ``None``。三条口径：
+    ① 缺字段**留空**，⛔ 不估、不填 0；
+    ② 只认 ``FILLIN_FIELDS`` 映射的 key（大小写/中英文别名），其余行忽略；
+    ③ 同一 key 多行以**最后一行**为准（用户在卡上就地补填时通常改末尾）。
+    """
+    hits = [t for t in tasks if fillin_date(t) == day]
+    if not hits:
+        return None
+    # 同名多张时取日期最新的任务（按 date_updated，缺失按创建/0）
+    t = max(hits, key=lambda x: int(x.get("date_updated") or x.get("date_created") or 0))
+    raw = str(t.get("description") or "")
+    fields: dict[str, str] = {}
+    for line in raw.splitlines():
+        if ":" not in line and "：" not in line:
+            continue
+        k, _, v = line.replace("：", ":").partition(":")
+        key = k.strip().lower()
+        field = FILLIN_FIELDS.get(key)
+        if field:
+            fields[field] = v.strip()
+    missing = [k for k in FILLIN_TEMPLATE_KEYS if not fields.get(k)]
+    return {"task": t, "fields": fields, "missing": missing, "raw": raw}
+
+
+def render_fillin(fillin: dict | None, day: str) -> str:
+    """渲染「主观填充卡」素材段。缺项标注待补；不使用勾选语法。"""
+    lines = [
+        "## 主观填充卡（主观填报 · 需回填 md 数据块）",
+        "",
+        f"> 目标日 **{day}** · source: ClickUp list「每日填充卡」。"
+        "这是**主观填报**，不是行为证据：⛔ 不直接入库、不参与四维评分，"
+        "须由复盘流程回填 md 数据块后再 `ingest`（G1）。",
+        "",
+    ]
+    if fillin is None:
+        lines += ["> （该日无填充卡任务；主观项仍可对话投递）", ""]
+        return "\n".join(lines)
+    t = fillin["task"]
+    lines += [f"> 任务：`{_name(t)}`（id `{t.get('id', '')}`）", ""]
+    lines += ["| 字段 | 填报值 |", "| --- | --- |"]
+    for k in FILLIN_TEMPLATE_KEYS:
+        v = fillin["fields"].get(k, "")
+        lines.append(f"| {k} | {v if v else '（未填）'} |")
+    lines += [""]
+    if fillin["missing"]:
+        lines += [
+            f"> ⚠️ 未填 {len(fillin['missing'])} 项：{'、'.join(fillin['missing'])}"
+            " —— 留空，**不要估算**；用户补填后重跑 `clickup` 命令即可。",
+            "",
+        ]
+    return "\n".join(lines)
+
+
 def collect(day: str, list_ids=None, *, key: str = "", fetch=None,
             meta: dict | None = None, timeout: float = CLICKUP_TIMEOUT_S) -> list[dict]:
     """按 list 汇总某天的素材。
@@ -305,7 +382,8 @@ def bulk_hint(groups: list[dict], *, min_count: int = BULK_HINT_MIN) -> str | No
 
 
 def render(day: str, groups: list[dict], *, generated_at: str | None = None,
-           workspace: str | None = None) -> str:
+           workspace: str | None = None, fillin: dict | None = None,
+           with_fillin: bool = False) -> str:
     """把汇总结果渲染成素材简报 md。
 
     ⛔ 刻意不用 ``- [x]`` 勾选语法：ClickUp 习惯与复盘 md「一、日常打卡」的
@@ -399,6 +477,9 @@ def render(day: str, groups: list[dict], *, generated_at: str | None = None,
         _section("逾期", g.get("overdue") or [], note="due 早于当日且未关")
         _section("跨天未闭合", g.get("cross_day") or [], note="创建日早于当日仍未关")
 
+    if with_fillin:
+        lines += [render_fillin(fillin, day), ""]
+
     lines += [
         "---",
         "",
@@ -433,14 +514,18 @@ def render_habits_section(habits: list[dict], day: str) -> str:
 
 # ----------------------------------------------------------------------- CLI
 USAGE = ("clickup [YYYY-MM-DD] [--out DIR] [--stdout] [--list ID]... "
-         "[--with-habits]")
+         "[--with-habits] [--no-fillin]")
 
 
-def _parse(argv: list[str]) -> tuple[str, str, bool, list[str], bool]:
-    """返回 ``(day, out_dir, to_stdout, list_ids, with_habits)``；非法参数抛 ValueError。"""
+def _parse(argv: list[str]) -> tuple[str, str, bool, list[str], bool, bool]:
+    """返回 ``(day, out_dir, to_stdout, list_ids, with_habits, with_fillin)``；非法参数抛 ValueError。
+
+    v1.108.0 起填充卡默认随命令拉；``--no-fillin`` 显式关闭（离线 / 无该 list）。
+    """
     day, out_dir, to_stdout = "", INBOX_DIR, False
     list_ids: list[str] = []
     with_habits = False
+    with_fillin = True
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -448,6 +533,8 @@ def _parse(argv: list[str]) -> tuple[str, str, bool, list[str], bool]:
             to_stdout = True
         elif a == "--with-habits":
             with_habits = True
+        elif a == "--no-fillin":
+            with_fillin = False
         elif a == "--out" or a.startswith("--out="):
             if a.startswith("--out="):
                 out_dir = a.split("=", 1)[1]
@@ -480,7 +567,7 @@ def _parse(argv: list[str]) -> tuple[str, str, bool, list[str], bool]:
             raise ValueError(f"日期格式应为 YYYY-MM-DD，收到: {day}") from None
     else:
         day = datetime.date.today().isoformat()
-    return day, out_dir, to_stdout, list_ids, with_habits
+    return day, out_dir, to_stdout, list_ids, with_habits, with_fillin
 
 
 def main(argv: list[str] | None = None, *, fetch=None, env=None, now=None) -> int:
@@ -498,7 +585,7 @@ def main(argv: list[str] | None = None, *, fetch=None, env=None, now=None) -> in
         return 2
 
     try:
-        day, out_dir, to_stdout, list_ids, with_habits = _parse(argv)
+        day, out_dir, to_stdout, list_ids, with_habits, with_fillin = _parse(argv)
     except ValueError as e:
         print(f"参数错误: {e}", file=sys.stderr)
         print(f"用法: python -m review_tool {USAGE}", file=sys.stderr)
@@ -514,9 +601,19 @@ def main(argv: list[str] | None = None, *, fetch=None, env=None, now=None) -> in
         groups = collect(day, list_ids or None, key=key, fetch=fetch)
         habit_tasks: list[dict] = []
         habits_view: list[dict] = []
+        fillin: dict | None = None
         if with_habits:
             habit_tasks = fetch_tasks(HABITS_LIST_ID, key, fetch=fetch)
             habits_view = select_habits(habit_tasks)
+        # 填充卡只在默认采集范围时拉（显式 --list 时尊重用户指定范围）；
+        # 未配置 LIST_FILLIN = 关闭，不报错（开源 / 换机场景）。
+        if with_fillin and not list_ids and LIST_FILLIN:
+            try:
+                fillin = parse_fillin(
+                    fetch_tasks(LIST_FILLIN, key, fetch=fetch), day)
+            except (urllib.error.HTTPError, urllib.error.URLError):
+                # 填充卡取数失败不阻断行为素材（它是主观填报，非证据）
+                fillin = None
     except urllib.error.HTTPError as e:
         code = getattr(e, "code", "?")
         hint = "（401/403 = token 失效或权限不足）" if str(code) in ("401", "403") else ""
@@ -527,7 +624,8 @@ def main(argv: list[str] | None = None, *, fetch=None, env=None, now=None) -> in
         return 1
 
     stamp = now() if callable(now) else datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    text = render(day, groups, generated_at=stamp, workspace=team)
+    text = render(day, groups, generated_at=stamp, workspace=team,
+                  fillin=fillin, with_fillin=with_fillin)
     if with_habits:
         text = text.rstrip() + "\n\n" + render_habits_section(habits_view, day)
         # 延迟导入，避免 clickup ↔ habit_sync 循环

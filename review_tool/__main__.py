@@ -64,6 +64,7 @@ from collections.abc import Callable
 from . import __version__
 from .integrations.flags import is_enabled as _integration_enabled
 from .pipeline.clickup import main as clickup_main
+from .pipeline.clickup_fillin import main as clickup_fillin_main
 from .pipeline.clickup_habit import main as clickup_habit_main
 from .pipeline.clickup_pull import main as clickup_pull_main
 from .pipeline.clickup_sync import main as clickup_push_main
@@ -179,7 +180,10 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         import_history_main, "import-history [--check] [--src DIR]"),
     "clickup": (
         clickup_main,
-        "clickup [YYYY-MM-DD] [--out DIR] [--stdout] [--list ID] [--with-habits]"),
+        "clickup [YYYY-MM-DD] [--out DIR] [--stdout] [--list ID] [--with-habits] [--no-fillin]"),
+    "clickup-fillin": (
+        clickup_fillin_main,
+        "clickup-fillin [YYYY-MM-DD] [--apply] [--dry-run]"),
     "clickup-push": (
         clickup_push_main,
         "clickup-push [YYYY-MM-DD] [--apply] [--dry-run] [--list ID]"),
@@ -261,7 +265,7 @@ def disabled_commands() -> set[str]:
     if not _integration_enabled("clickup"):
         off.update({
             "clickup", "clickup-push", "clickup-habit",
-            "clickup-pull", "clickup-task",
+            "clickup-pull", "clickup-task", "clickup-fillin",
         })
     if not _integration_enabled("keepstrong"):
         off.add("keepstrong")

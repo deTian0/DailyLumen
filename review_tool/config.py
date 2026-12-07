@@ -143,6 +143,10 @@ LIST_HABITS = SETTINGS.clickup_list_habits
 LIST_WORK = SETTINGS.clickup_list_work
 LIST_INCUBATOR = SETTINGS.clickup_list_incubator
 LIST_ANNUAL = SETTINGS.clickup_list_annual
+# v1.108.0：主观填充卡（精力/心情/三时长/一句话总结）。独立 list，
+# ⛔ 不进 CLICKUP_DAILY_IDS —— 它不是「当日完成的行为流水」，混进去会让
+# 完成合计凭空多一条；按任务名里的日期归日，不看 date_closed。
+LIST_FILLIN = SETTINGS.clickup_list_fillin
 
 # 时区口径**单一来源**：东八区。ClickUp 时间戳按小时算、练练 API 的
 # ``X-Timezone-Offset`` 按分钟算 —— 量纲各自换算，事实只此一处。
@@ -1102,6 +1106,25 @@ CLICKUP_LIST_META = {item["id"]: item for item in CLICKUP_LISTS}
 
 # 素材简报文件名前缀（落 ``每日复盘/收件箱/``；该目录不参与 ingest 扫描）
 CLICKUP_INBOX_PREFIX = "clickup-素材"
+
+# 主观填充卡（v1.108.0）：ClickUp 任务名前缀 + 日期，description 用 `key: value` 行。
+# 口径：只搬运主观填报字段，⛔ 不参与四维评分、⛔ 不直接写库 —— 仍须先落 md 数据块再 ingest（G1）。
+FILLIN_TASK_PREFIX = "填充卡"
+# ClickUp description 的 key（小写归一化）→ md 数据块字段中文名
+FILLIN_FIELDS = {
+    "精力": "精力",
+    "心情": "心情",
+    "深度工作_h": "深度工作_h",
+    "deepwork_h": "深度工作_h",
+    "学习投入_h": "学习投入_h",
+    "learn_h": "学习投入_h",
+    "生活投入_h": "生活投入_h",
+    "life_h": "生活投入_h",
+    "一句话总结": "一句话总结",
+    "summary": "一句话总结",
+}
+# description 模板（键顺序即素材里的展示顺序，只列 md 数据块字段中文名）
+FILLIN_TEMPLATE_KEYS = ("精力", "心情", "深度工作_h", "学习投入_h", "生活投入_h", "一句话总结")
 
 # 回写通道定位（``clickup-push``）：只写这一条元任务，绝不碰其它任务。
 # ``task_id`` 留空则按 list + 名字**唯一定位**；名字不唯一时再把 id 写死。
