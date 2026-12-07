@@ -81,11 +81,14 @@ ClickUp 只提供「当日行为证据」，是否写进 md 由复盘流程判�
 | 顶层 | 工作 | `<CLICKUP_LIST_ID>` | **工时 / 工单记录**（形如「TeammateA-2h-修复…」，含请假工时）；**v1.11.0 起默认日采** |
 | 顶层 | 项目孵化 | `<CLICKUP_LIST_ID>` | 想法 / 待孵化 |
 | 顶层 | 2026 年度目标 | `<CLICKUP_LIST_ID>` | 12 个 Flag（父任务「计划-2026Flag」+ 11 子任务） |
+| Folder 生活 | **每日填充卡**（v1.108.0） | `CLICKUP_LIST_FILLIN`（本机 `.env`） | 主观填报：精力/心情/三时长/一句话总结；任务名形如「填充卡 2026-12-07」，description 用 `key: value`。**独立 list，不进 `CLICKUP_DAILY_IDS`** |
 | Space | 个人 | `90144434151` | 空 |
 
 > ⚠️ **list 清单有两处，改要一起改**：本文是**口径与语义**的来源；代码侧的采集清单在
 > `review_tool/config.py` 的 `CLICKUP_LISTS`（`clickup` 子命令按它取数，`daily=True` 为默认每日来源）。
 > 新增 / 归档 list 时两处同步，否则「文档里有、命令不采」或反过来。
+> ⚠️ **填充卡是第三处**（`config.LIST_FILLIN` ← `.env` 的 `CLICKUP_LIST_FILLIN`）：它**刻意不进**
+> `CLICKUP_LISTS`，由 `clickup` 命令单独拉、单独渲染成「主观填充卡」段。
 
 **「习惯与打卡」6 条**：每日阅读 30 分钟 / 练练健身 / 整理随手记app数据 / 每日复盘总结 /
 墨墨背单词app / 寻找一些个人提升的好习惯，然后调整自己。
@@ -107,6 +110,7 @@ ClickUp 只提供「当日行为证据」，是否写进 md 由复盘流程判�
 | 工作 · 当日完成项 | 当天工作产出（工时 / 工单） | 「二、今日三件事」工作栏 / `深度工作_h` 的证据 | 只读 |
 | 项目孵化 | 副业想法推进 | 同上（默认不采，按需 `--list <CLICKUP_LIST_ID>`） | 只读 |
 | 2026 年度目标 | 长期方向 | 「四、明日 Top 3」的对照锚点 | 只读 |
+| **每日填充卡**（v1.108.0） | 用户当日主观填报（精力/心情/三时长/一句话总结），按任务名日期归日 | 「主观填充卡」段 → 回填 md 数据块对应字段 | **只读素材**：⛔ 不进「当日完成」合计、⛔ 不直接入库、⛔ 不参与评分 |
 
 **四条受控写方向（互不干扰）**
 
@@ -215,6 +219,11 @@ for lid in ['<CLICKUP_LIST_ID>', '<CLICKUP_LIST_ID>', '<CLICKUP_LIST_ID>']:   # 
 cd <仓库根> && python -m review_tool clickup 2026-10-13          # → 收件箱/clickup-素材-<日期>.md
 python -m review_tool clickup --stdout                           # 只看不落文件（默认今天）
 python -m review_tool clickup --with-habits                      # 素材附习惯段 + 同步 habit_logs
+python -m review_tool clickup --no-fillin                        # 不拉主观填充卡段
+
+# ①a 主观填充卡（v1.108.0）：建当日空模板卡 → 用户在 ClickUp 填 → 上面 clickup 自动拉
+python -m review_tool clickup-fillin 2026-12-07                  # 默认 dry-run
+python -m review_tool clickup-fillin 2026-12-07 --apply          # 真写；幂等，已存在则跳过不覆盖
 
 # ①b 只同步习惯快照（ClickUp → habit_logs）
 python -m review_tool habits --sync 2026-10-15                   # 写库

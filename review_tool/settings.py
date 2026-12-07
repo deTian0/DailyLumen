@@ -88,6 +88,7 @@ _ENV_TO_FIELD: dict[str, str] = {
     "CLICKUP_LIST_WORK": "clickup_list_work",
     "CLICKUP_LIST_INCUBATOR": "clickup_list_incubator",
     "CLICKUP_LIST_ANNUAL": "clickup_list_annual",
+    "CLICKUP_LIST_FILLIN": "clickup_list_fillin",
     # —— L-1 LLM mode / DeepSeek ——
     "DAILYLUMEN_LLM_MODE": "llm_mode",
     "DEEPSEEK_API_KEY": "deepseek_api_key",
@@ -179,6 +180,7 @@ class Settings(BaseSettings):
     clickup_list_work: str = ""
     clickup_list_incubator: str = ""
     clickup_list_annual: str = ""
+    clickup_list_fillin: str = ""  # v1.108.0 主观填充卡（独立 list，不进每日行为采集）
 
     # —— L-1 LLM（互斥 mode；DeepSeek 凭据仅 deepseek 模式需要）——
     # 环境变量名是 DAILYLUMEN_LLM_MODE（≠ 字段名大写 LLM_MODE），须显式 alias
