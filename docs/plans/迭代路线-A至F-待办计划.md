@@ -73,8 +73,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 ## 阶段 F:开源就绪(以 `docs/开源前隐私擦除计划.md` 为准)
 - [x] F1 CI 加 gitleaks 密钥扫描;编写并验证 git 历史中无敏感内容的检查脚本(只检查与报告,**不得自行改写 git 历史**,改写需用户确认)。(`6ffce4b`)
 - [x] F2 审计 `tests/fixtures` 与 `docs/`:全部为合成/脱敏数据,不含真实姓名、体重、地点、token;新增测试守卫常见敏感模式。(`b563eb5`)
-- [x] F3 文档:英文版 `README.en.md`、完善 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/` 与 PR 模板。
-- [ ] F4 发布流程:打 tag 时 GitHub Actions 自动生成 changelog 与发布包(sdist/wheel + `web/dist`),版本号与 `pyproject.toml` 一致性由测试守护。
+- [x] F3 文档:英文版 `README.en.md`、完善 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/` 与 PR 模板。(`0a3c8b0`)
+- [x] F4 发布流程:打 tag 时 GitHub Actions 自动生成 changelog 与发布包(sdist/wheel + `web/dist`),版本号与 `pyproject.toml` 一致性由测试守护。
 
 ---
 
@@ -92,4 +92,4 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 | C | 2026-12-14 | v1.110.0 | 83%+ | C1–C7 全部完成 |
 | D | 2026-12-14 | v1.110.0 | 83%+ | D1–D6 全部完成 |
 | E | 2026-12-14 | v1.110.0 | 83%+ | E1–E4 全部完成 |
-| F | | | | |
+| F | 2026-12-14 | v1.110.0 | 83%+ | F1–F4 全部完成 |
