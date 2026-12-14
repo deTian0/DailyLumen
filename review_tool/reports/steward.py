@@ -202,34 +202,40 @@ def collect_evening(conn, *, as_of: str | None = None) -> dict:
         },
         {
             "id": "clickup",
-            "title": "拉 ClickUp 当日素材（可选）",
+            "title": "拉 ClickUp 当日素材 + 主观填充卡",
             "cmd": f"python -m review_tool clickup {as_of}",
-            "note": "习惯另用 --with-habits；不进 personal_tracks",
+            "note": "默认连带拉取「每日填充卡」；建空卡用 clickup-fillin --apply",
             "source": "CLI clickup",
         },
         {
+            "id": "daily_pull",
+            "title": "夜间一键拉齐（练练 + 习惯快照 + 入库）",
+            "cmd": f"python -m review_tool daily-pull --date {as_of} --apply",
+            "note": "先 dry-run 核对；只取 completed；不含代勾练练健身",
+            "source": "CLI daily-pull",
+        },
+        {
             "id": "body",
-            "title": "体征截图回填",
+            "title": "体征记录（周更）",
             "cmd": "python -m review_tool body",
-            "note": "md 数据块填 体重_kg / 体脂率 / 腰围_cm → ingest（见 intake §3.5）",
+            "note": "有体重截图时填数据块 → ingest（周更，不逐日催收）",
             "source": _SRC["body"],
         },
         {
             "id": "training",
-            "title": "练练同步训练日与明细",
+            "title": "练练同步训练日与明细（单步）",
             "cmd": (
                 f"python -m review_tool keepstrong --date {as_of}"
                 " --write --ingest"
             ),
             "note": (
-                "对象日=被复盘日（执行日的昨日）。只取 completed；"
-                "先落 md 再入库（见 intake §3.6）"
+                "若未跑 daily-pull 可单独执行；只取 completed，先落 md 再入库"
             ),
             "source": "CLI keepstrong",
         },
         {
             "id": "nutrition",
-            "title": "饮食 / 薄荷回填",
+            "title": "饮食 / 薄荷回填与缺口检查",
             "cmd": f"python -m review_tool nutrition {as_of}",
             "note": "数据块宏量 → ingest → nutrition 看缺口（见 intake §3.6）",
             "source": _SRC["nutrition"],
@@ -238,14 +244,14 @@ def collect_evening(conn, *, as_of: str | None = None) -> dict:
             "id": "learning",
             "title": "学习记录回填（可选）",
             "cmd": f"python -m review_tool tutor {as_of}",
-            "note": "附录 · 学习记录 → ingest（见 intake §3.7）",
+            "note": "有主动学习时填附录 · 学习记录；无学习当天留空不写占位句",
             "source": _SRC["tutor"],
         },
         {
             "id": "doctor",
-            "title": "收尾体检",
-            "cmd": "python -m review_tool doctor",
-            "note": "对账 / 熔断 / R3；写评价前看 [熔断检测]",
+            "title": "收尾体检 + 本地镜像",
+            "cmd": "python -m review_tool doctor --brief",
+            "note": "对账 / 熔断 / 今日红绿灯；同步 Obsidian 可跑 mirror --apply",
             "source": "CLI doctor",
         },
     ]

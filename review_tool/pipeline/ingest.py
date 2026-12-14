@@ -304,8 +304,17 @@ def resolve_input_dir(argv: list[str]) -> str:
     return MIRROR_INPUT_DIR if "--mirror" in argv else INPUT_DIR
 
 
+_KNOWN_FLAGS = frozenset({
+    "--overwrite", "--force", "--prune-tracks", "--allow-ai-draft", "--mirror",
+})
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
+    unknown = [a for a in argv if a.startswith("--") and a not in _KNOWN_FLAGS]
+    if unknown:
+        print(f"ingest: 未知参数: {' '.join(unknown)}", file=sys.stderr)
+        return 2
     overwrite = "--overwrite" in argv or "--force" in argv
     prune_tracks = "--prune-tracks" in argv
     allow_ai_draft = "--allow-ai-draft" in argv
@@ -321,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args:
             ok = 0
-            for p in [args[0]]:
+            for p in args:
                 if not os.path.exists(p):
                     print(f"  [缺失] {p}")
                     continue

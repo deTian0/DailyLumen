@@ -58,6 +58,7 @@
 """
 from __future__ import annotations
 
+import difflib
 import importlib
 import sys
 from collections.abc import Callable
@@ -174,7 +175,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         _lazy(".pipeline.keepstrong"),
         "keepstrong [--date D] [--write] [--ingest] | --action-history/--templates | "
         "--set-weight/--create-template/--plan-command --yes"),
-    "doctor": (_lazy(".reports.doctor"), "doctor"),
+    "doctor": (_lazy(".reports.doctor"), "doctor [--brief] [--json] [--date YYYY-MM-DD]"),
     "day-help": (
         _lazy(".reports.day_help"),
         "day-help [YYYY-MM-DD] [--date D] [--mode workbuddy|deepseek]"),
@@ -217,7 +218,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         _lazy(".reports.chart"),
         "chart [--type body|training|nutrition|all] [--out DIR] [--stdout]"),
     "correlate": (
-        _lazy(".reports.correlate"), "correlate [--json] [--min-samples N]"),
+        _lazy(".reports.correlate"), "correlate [--json] [--min-samples N] [--month YYYYMM]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "version": (_version, "version"),
@@ -248,13 +249,49 @@ def disabled_commands() -> set[str]:
     return off
 
 
+_USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("日常闭环", (
+        "day-help", "steward", "daily-pull", "ingest", "finalize", "doctor",
+        "llm-day", "llm-vision", "llm-review", "llm-finalize", "inbox-archive",
+        "new-day",
+    )),
+    ("采集与同步", (
+        "clickup", "clickup-fillin", "clickup-push", "clickup-habit",
+        "clickup-task", "clickup-pull", "clickup-done", "keepstrong",
+        "promise-draft", "three-things-draft", "improve-draft", "mirror",
+    )),
+    ("复盘与分析", (
+        "week", "week-done", "month", "ai-context", "body", "coach", "habits",
+        "nutrition", "promises", "tutor", "fuse", "stats", "chart", "correlate",
+    )),
+    ("维护与服务", (
+        "serve", "sync-docs", "recompute-scores", "export", "import-history",
+        "version",
+    )),
+)
+
+
 def usage() -> str:
-    """顶层帮助：列出所有子命令的一行用法，并标注已被关掉的命令。"""
+    """顶层帮助：按日常场景分组列出所有子命令的一行用法，并标注已被关掉的命令。"""
     off = disabled_commands()
     lines = ["DailyLumen · 每日复盘系统", "",
-             "用法: python -m review_tool <子命令> [参数]", "", "子命令:"]
-    lines += [f"  {u}" + ("（已关闭）" if name in off else "")
-              for name, (_fn, u) in ROUTES.items()]
+             "用法: python -m review_tool <子命令> [参数]"]
+    listed: set[str] = set()
+    for title, names in _USAGE_GROUPS:
+        group_cmds = [n for n in names if n in ROUTES]
+        if not group_cmds:
+            continue
+        lines += ["", f"[{title}]"]
+        for name in group_cmds:
+            listed.add(name)
+            _, u = ROUTES[name]
+            lines.append(f"  {u}" + ("（已关闭）" if name in off else ""))
+    extra = [n for n in ROUTES if n not in listed]
+    if extra:
+        lines += ["", "[其它]"]
+        for name in extra:
+            _, u = ROUTES[name]
+            lines.append(f"  {u}" + ("（已关闭）" if name in off else ""))
     lines += ["", "子命令加 -h 查看该项用法。"]
     if off:
         lines += [
@@ -282,7 +319,10 @@ def main(argv: list[str] | None = None) -> int:
     route = ROUTES.get(cmd)
     if route is None:
         print(f"未知子命令: {cmd}", file=sys.stderr)
-        print(usage(), file=sys.stderr)
+        suggestions = difflib.get_close_matches(cmd, list(ROUTES), n=3, cutoff=0.5)
+        if suggestions:
+            print(f"你是想输入: {', '.join(suggestions)} ?", file=sys.stderr)
+        print("运行 `python -m review_tool -h` 查看全部子命令。", file=sys.stderr)
         return 2
 
     fn, usage_line = route

@@ -1651,11 +1651,53 @@ def summarize(result: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    result = diagnose()
-    print(render(result))
+    import json
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    as_json = False
+    brief = False
+    day_opt: str | None = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--json":
+            as_json = True
+            i += 1
+        elif a == "--brief":
+            brief = True
+            i += 1
+        elif a == "--date":
+            if i + 1 >= len(args):
+                print("doctor: --date 需要 YYYY-MM-DD", file=sys.stderr)
+                return 2
+            day_opt = args[i + 1]
+            i += 2
+        else:
+            print(f"doctor: 未知参数: {a}", file=sys.stderr)
+            return 2
+
+    result = diagnose(today=day_opt)
+    if as_json:
+        print(json.dumps(summarize(result), ensure_ascii=False, indent=2))
+        return 0 if is_healthy(result) else 1
+
     from .day_close import close_summary_for_doctor
 
     summary, ready_line = close_summary_for_doctor(result)
+    if brief:
+        card = summarize(result)
+        print(f"DailyLumen 体检速览: {'✓ ' if card['healthy'] else '! '}{card['conclusion']}")
+        for it in card["items"]:
+            if it["status"] != "ok":
+                mark = "✗" if it["status"] == "crit" else "!"
+                print(f"  [{mark}] {it['title']}: {it['summary']}")
+        print("")
+        print("[收工摘要]")
+        print(summary)
+        print(ready_line)
+        return 0 if card["healthy"] else 1
+
+    print(render(result))
     print("")
     print("[收工摘要]")
     print(summary)

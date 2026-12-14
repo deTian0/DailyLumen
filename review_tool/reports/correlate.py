@@ -28,6 +28,11 @@ MIN_SAMPLES = 10
 PAIRS: tuple[tuple[str, str, str], ...] = (
     ("sleep_h", "exercise_min", "睡眠 ↔ 训练量"),
     ("sleep_h", "learn_h", "睡眠 ↔ 学习投入"),
+    ("sleep_h", "deepwork_h", "睡眠 ↔ 深度工作"),
+    ("sleep_h", "system_score", "睡眠 ↔ 系统分"),
+    ("phone_h", "sleep_h", "手机屏幕 ↔ 睡眠"),
+    ("deep_sleep_pct", "sleep_quality", "深睡占比 ↔ 睡眠质量"),
+    ("bedtime", "sleep_quality", "入睡时间 ↔ 睡眠质量"),
     ("exercise_min", "weight_kg", "训练量 ↔ 体重"),
     ("diet_kcal", "weight_kg", "热量 ↔ 体重"),
     ("diet_kcal", "exercise_min", "热量 ↔ 训练量"),
@@ -77,33 +82,27 @@ def _aligned_series(conn, month: int | None = None) -> dict[str, dict[str, float
 
     month（形如 202610）给定时只保留该月窗口（M27 深评用）。
     """
+    cols = (
+        "sleep_h", "exercise_min", "diet_kcal", "learn_h",
+        "deepwork_h", "system_score", "phone_h", "deep_sleep_pct",
+        "sleep_quality", "bedtime",
+    )
     by_date: dict[str, dict[str, float | None]] = {}
     for r in conn.execute(
-        "SELECT date, sleep_h, exercise_min, diet_kcal, learn_h "
-        "FROM daily_reviews ORDER BY date"
+        f"SELECT date, {', '.join(cols)} FROM daily_reviews ORDER BY date"
     ):
-        by_date[r["date"]] = {
-            "sleep_h": None if r["sleep_h"] is None else float(r["sleep_h"]),
-            "exercise_min": (
-                None if r["exercise_min"] is None else float(r["exercise_min"])
-            ),
-            "diet_kcal": (
-                None if r["diet_kcal"] is None else float(r["diet_kcal"])
-            ),
-            "learn_h": None if r["learn_h"] is None else float(r["learn_h"]),
-            "weight_kg": None,
+        row_map: dict[str, float | None] = {
+            c: (None if r[c] is None else float(r[c])) for c in cols
         }
+        row_map["weight_kg"] = None
+        by_date[r["date"]] = row_map
     for r in load_body_metrics(conn):
         d = r["date"]
         w = None if r["weight_kg"] is None else float(r["weight_kg"])
         if d not in by_date:
-            by_date[d] = {
-                "sleep_h": None,
-                "exercise_min": None,
-                "diet_kcal": None,
-                "learn_h": None,
-                "weight_kg": w,
-            }
+            row_map = {c: None for c in cols}
+            row_map["weight_kg"] = w
+            by_date[d] = row_map
         else:
             by_date[d]["weight_kg"] = w
     if month is not None:
@@ -176,7 +175,10 @@ def render(data: dict) -> str:
     L.append(f"  对齐日期: {data['date_count']} 天")
     L.append("")
 
+    has_any = any(p["n"] > 0 for p in data["pairs"])
     for p in data["pairs"]:
+        if has_any and p["n"] == 0:
+            continue
         L.append(f"[{p['label']}]  n={p['n']}")
         if not p["sufficient"]:
             L.append("  样本不足，仅作观察（不输出数字结论）")
@@ -204,30 +206,53 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("-h", "--help"):
         print(
-            "用法: correlate [--json] [--min-samples N]\n"
-            "  跨维关联（睡眠/训练/体重/热量/学习）；样本 < 10 仅观察、无数字结论。\n"
+            "用法: correlate [--json] [--min-samples N] [--month YYYYMM]\n"
+            "  跨维关联（睡眠/深睡/屏幕/深度工作/训练/体重/热量/学习）；样本 < 10 仅观察。\n"
             "  相关≠因果。"
         )
         return 0
-    as_json = "--json" in argv
+    as_json = False
     min_samples = MIN_SAMPLES
-    if "--min-samples" in argv:
-        i = argv.index("--min-samples")
-        if i + 1 >= len(argv):
-            print("correlate: --min-samples 需要整数", file=sys.stderr)
-            return 2
-        try:
-            min_samples = int(argv[i + 1])
-        except ValueError:
-            print("correlate: --min-samples 需要整数", file=sys.stderr)
-            return 2
-        if min_samples < 2:
-            print("correlate: --min-samples 至少为 2", file=sys.stderr)
+    month: int | None = None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--json":
+            as_json = True
+            i += 1
+        elif a == "--min-samples":
+            if i + 1 >= len(argv):
+                print("correlate: --min-samples 需要整数", file=sys.stderr)
+                return 2
+            try:
+                min_samples = int(argv[i + 1])
+            except ValueError:
+                print("correlate: --min-samples 需要整数", file=sys.stderr)
+                return 2
+            if min_samples < 2:
+                print("correlate: --min-samples 至少为 2", file=sys.stderr)
+                return 2
+            i += 2
+        elif a == "--month":
+            if i + 1 >= len(argv):
+                print("correlate: --month 需要 YYYYMM", file=sys.stderr)
+                return 2
+            try:
+                month = int(argv[i + 1])
+                y, m = divmod(month, 100)
+                if not (2000 <= y <= 2100 and 1 <= m <= 12):
+                    raise ValueError
+            except ValueError:
+                print("correlate: --month 格式应为 YYYYMM", file=sys.stderr)
+                return 2
+            i += 2
+        else:
+            print(f"correlate: 未知参数: {a}", file=sys.stderr)
             return 2
 
     conn = init_db()
     try:
-        data = collect(conn, min_samples=min_samples)
+        data = collect(conn, min_samples=min_samples, month=month)
     finally:
         conn.close()
 
