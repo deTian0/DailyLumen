@@ -10,8 +10,9 @@ local/**
 !local/.gitkeep
 !local/README.md
 
-# IDE（固定仓库根路径，不迁入 local/ —— 路线图例外）
+# IDE / Agent 本地状态（不入库）
 .idea/
+.claude/
 
 # 项目本地记忆 (敏感/本地状态, 不入库)
 #   例外：skills/ 是可复用的方法资产，跟代码一起版本化、打 tag
@@ -26,10 +27,14 @@ local/**
 __pycache__/
 *.pyc
 
-# uv / 打包产物（uv.lock 入库；虚拟环境与 egg-info 不入库）
+# uv / 打包产物与测试/静态检查缓存（uv.lock 入库；虚拟环境与缓存不入库）
 .venv/
 *.egg-info/
 .ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.txt
 
 # Web 前端（web/dist 入库可开箱；依赖与缓存不入库）
 web/node_modules/
