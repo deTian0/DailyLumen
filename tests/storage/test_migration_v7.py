@@ -167,7 +167,6 @@ class TestMigrationV7(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='index'"
             )
         }
-        self.assertIn("idx_hl_date", idxs)
         self.assertIn("idx_hl_habit", idxs)
         conn.close()
 

@@ -109,12 +109,28 @@ def summarize_streaks(conn, *, as_of: str | None = None,
     """汇总一轮正向 streak（供 week/month / 独立展示）。"""
     rev = review_streak(conn, as_of=as_of)
     train = training_streak(conn, as_of=as_of)
-    keys = track_keys
-    if keys is None:
-        keys = [r[0] for r in conn.execute(
-            "SELECT item_key FROM personal_tracks GROUP BY item_key ORDER BY item_key"
-        )]
-    tracks = [track_streak(conn, k, as_of=as_of) for k in keys]
+    by_item: dict[str, list[tuple[str, int]]] = {}
+    for r in conn.execute(
+        "SELECT item_key, date, MAX(done) AS done FROM personal_tracks "
+        "GROUP BY item_key, date ORDER BY item_key, date"
+    ):
+        by_item.setdefault(r["item_key"], []).append((r["date"], int(r["done"] or 0)))
+
+    keys = track_keys if track_keys is not None else sorted(by_item)
+    tracks: list[dict] = []
+    for k in keys:
+        rows = by_item.get(k, [])
+        ok = {d for d, done in rows if done == 1}
+        end = as_of if as_of is not None else (rows[-1][0] if rows else None)
+        current = streak_from_dates(ok, as_of=end) if (end and end in ok) else 0
+        tracks.append({
+            "kind": "track",
+            "label": f"打卡:{k}",
+            "item_key": k,
+            "as_of": end,
+            "current": current,
+            "total_days": len(ok),
+        })
     return {"review": rev, "training": train, "tracks": tracks}
 
 

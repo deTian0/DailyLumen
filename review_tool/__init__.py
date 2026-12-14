@@ -27,73 +27,71 @@
 """
 from __future__ import annotations
 
-from .config import (
-    ARCHIVE_SRC_DIR,
-    BASE_DIR,
-    BODYWEIGHT_MOVES,
-    BODYWEIGHT_RULES,
-    DB_PATH,
-    DIMENSIONS,
-    EXPORT_DIR,
-    GENERATED_DIR,
-    HABITS,
-    HISTORY_SRC_DIR,
-    INBOX_DIR,
-    INPUT_DIR,
-    LOCAL_DIR,
-    PACKAGE_DIR,
-    PERSONAL_ITEMS,
-    PROFILE,
-    SCHEMA_PATH,
-    SCORE_THRESHOLDS,
-    TEMPLATE_PATH,
-)
-from .core.bodyweight import estimate as bodyweight_minutes
-from .core.bodyweight import extract as bodyweight_extract
-from .core.score import (
-    compute_health_score,
-    compute_learn_score,
-    compute_life_score,
-    compute_scores,
-    compute_work_score,
-    system_score_from,
-)
-from .core.tracks import normalize_item, normalize_legacy_item, resolve_item, resolve_track
-from .core.util import (
-    clock_to_minutes,
-    is_late_bedtime,
-    minutes_to_clock,
-    slugify,
-    to_bool,
-    to_float,
-    to_int,
-)
-from .pipeline.export import export
-from .pipeline.import_history import run as import_history_run
-from .pipeline.ingest import ingest_all, ingest_path, iter_markdown
-from .pipeline.new_day import generate as generate_new_day
-from .pipeline.parse import parse_file, parse_text
-from .reports.ai_review import build_context as ai_context
-from .reports.ai_review import render_markdown as render_ai_context
-from .reports.analyze import report_month, report_week
-from .reports.doctor import diagnose, is_healthy
-from .reports.doctor import render as render_doctor
-from .storage.db import (
-    COLUMNS,
-    SCHEMA_VERSION,
-    count,
-    count_tracks,
-    fetch_all,
-    get_conn,
-    init_db,
-    load_habit_logs,
-    migrate,
-    upsert,
-    upsert_habit_log,
-    upsert_personal_track,
-)
+import importlib
 
 __version__ = "1.108.0"
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    # config
+    **{k: (".config", k) for k in (
+        "ARCHIVE_SRC_DIR", "BASE_DIR", "BODYWEIGHT_MOVES", "BODYWEIGHT_RULES",
+        "DB_PATH", "DIMENSIONS", "EXPORT_DIR", "GENERATED_DIR", "HABITS",
+        "HISTORY_SRC_DIR", "INBOX_DIR", "INPUT_DIR", "LOCAL_DIR", "PACKAGE_DIR",
+        "PERSONAL_ITEMS", "PROFILE", "SCHEMA_PATH", "SCORE_THRESHOLDS",
+        "TEMPLATE_PATH",
+    )},
+    # core
+    "bodyweight_minutes": (".core.bodyweight", "estimate"),
+    "bodyweight_extract": (".core.bodyweight", "extract"),
+    **{k: (".core.score", k) for k in (
+        "compute_health_score", "compute_learn_score", "compute_life_score",
+        "compute_scores", "compute_work_score", "system_score_from",
+    )},
+    **{k: (".core.tracks", k) for k in (
+        "normalize_item", "normalize_legacy_item", "resolve_item", "resolve_track",
+    )},
+    **{k: (".core.util", k) for k in (
+        "clock_to_minutes", "is_late_bedtime", "minutes_to_clock",
+        "slugify", "to_bool", "to_float", "to_int",
+    )},
+    # pipeline
+    "export": (".pipeline.export", "export"),
+    "import_history_run": (".pipeline.import_history", "run"),
+    "ingest_all": (".pipeline.ingest", "ingest_all"),
+    "ingest_path": (".pipeline.ingest", "ingest_path"),
+    "iter_markdown": (".pipeline.ingest", "iter_markdown"),
+    "generate_new_day": (".pipeline.new_day", "generate"),
+    "parse_file": (".pipeline.parse", "parse_file"),
+    "parse_text": (".pipeline.parse", "parse_text"),
+    # reports
+    "ai_context": (".reports.ai_review", "build_context"),
+    "render_ai_context": (".reports.ai_review", "render_markdown"),
+    "report_month": (".reports.analyze", "report_month"),
+    "report_week": (".reports.analyze", "report_week"),
+    "diagnose": (".reports.doctor", "diagnose"),
+    "is_healthy": (".reports.doctor", "is_healthy"),
+    "render_doctor": (".reports.doctor", "render"),
+    # storage
+    **{k: (".storage.db", k) for k in (
+        "COLUMNS", "SCHEMA_VERSION", "count", "count_tracks", "fetch_all",
+        "get_conn", "init_db", "load_habit_logs", "migrate", "upsert",
+        "upsert_habit_log", "upsert_personal_track",
+    )},
+}
+
+
+def __getattr__(name: str):
+    spec = _LAZY_EXPORTS.get(name)
+    if spec is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = spec
+    val = getattr(importlib.import_module(mod_name, package=__name__), attr_name)
+    globals()[name] = val
+    return val
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
 
 __all__ = [
     # config

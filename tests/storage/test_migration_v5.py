@@ -120,13 +120,13 @@ class TestMigrationV5(unittest.TestCase):
         self.assertEqual(before_dr, after_dr)
         self.assertEqual(before_pt, after_pt)
 
-        # 索引存在
+        # 主键自动索引存在（已去冗余 idx_body_date）
         idxs = {
             r[0] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='index'"
             )
         }
-        self.assertIn("idx_body_date", idxs)
+        self.assertIn("sqlite_autoindex_body_metrics_1", idxs)
         conn.close()
 
     def test_idempotent(self):

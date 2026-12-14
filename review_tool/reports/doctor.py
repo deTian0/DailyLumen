@@ -315,24 +315,28 @@ def stale_track_rows(conn) -> list[dict]:
     清理走 `python -m review_tool ingest --prune-tracks`。
     """
     from ..pipeline.parse import parse_file
+    tracks_by_date: dict[str, list[tuple[str, str]]] = {}
+    for r in conn.execute(
+        "SELECT date, track_key, item FROM personal_tracks ORDER BY date, track_key"
+    ):
+        tracks_by_date.setdefault(r["date"], []).append((r["track_key"], r["item"]))
+    if not tracks_by_date:
+        return []
     out: list[dict] = []
     for row in conn.execute(
         "SELECT date, raw_path FROM daily_reviews ORDER BY date"
     ):
         date, path = row["date"], row["raw_path"]
-        if not path or not os.path.exists(path):
+        day_tracks = tracks_by_date.get(date)
+        if not day_tracks or not path or not os.path.exists(path):
             continue
         parsed = parse_file(path)
         if not parsed.get("_tracks_section"):
             continue          # 章节缺失 → 解析结果不能当权威集合，跳过
         keep = {t[1] for t in parsed.get("_personal_tracks", [])}
-        for r in conn.execute(
-            "SELECT track_key, item FROM personal_tracks WHERE date=? ORDER BY track_key",
-            (date,),
-        ):
-            if r["track_key"] not in keep:
-                out.append({"date": date, "track_key": r["track_key"],
-                            "item": r["item"]})
+        for track_key, item in day_tracks:
+            if track_key not in keep:
+                out.append({"date": date, "track_key": track_key, "item": item})
     return out
 
 
@@ -857,18 +861,12 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
             ready_day = yday
         except ValueError:
             ready_day = result.get("latest_date") or today
-        if owns_conn:
-            # CLI 路径：保持原语义（assess_day_ready 自行开连接）
-            day_ready_conn = None
-        else:
-            day_ready_conn = conn
+        result["day_ready"] = assess_day_ready(
+            ready_day, db_path=db_path, input_dir=input_dir, conn=conn,
+        )
     finally:
         if owns_conn:
             conn.close()
-
-    result["day_ready"] = assess_day_ready(
-        ready_day, db_path=db_path, input_dir=input_dir, conn=day_ready_conn,
-    )
     return result
 
 
@@ -896,7 +894,7 @@ def render(result: dict, *, encoding: str | None = None) -> str:
             read_last_error,
         )
         any_on = False
-        for name in ("clickup", "keepstrong", "deepseek"):
+        for name in ("clickup", "keepstrong", "deepseek", "weread"):
             on = _integ_on(name) if name in INTEGRATIONS else True
             any_on = any_on or on
             mark = ok if on else warn

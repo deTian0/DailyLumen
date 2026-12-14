@@ -86,20 +86,12 @@ CREATE TABLE personal_tracks (
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_iso_week ON daily_reviews(iso_week)",
     "CREATE INDEX IF NOT EXISTS idx_month ON daily_reviews(month)",
-    "CREATE INDEX IF NOT EXISTS idx_pt_date ON personal_tracks(date)",
     "CREATE INDEX IF NOT EXISTS idx_pt_item ON personal_tracks(item_key)",
-    "CREATE INDEX IF NOT EXISTS idx_body_date ON body_metrics(date)",
-    "CREATE INDEX IF NOT EXISTS idx_ts_date ON training_sessions(date)",
-    "CREATE INDEX IF NOT EXISTS idx_ti_date ON training_items(date)",
     "CREATE INDEX IF NOT EXISTS idx_ti_item ON training_items(item_key)",
-    "CREATE INDEX IF NOT EXISTS idx_hl_date ON habit_logs(date)",
     "CREATE INDEX IF NOT EXISTS idx_hl_habit ON habit_logs(habit_key)",
-    "CREATE INDEX IF NOT EXISTS idx_ll_date ON learning_logs(date)",
     "CREATE INDEX IF NOT EXISTS idx_ll_topic ON learning_logs(topic_key)",
     "CREATE INDEX IF NOT EXISTS idx_rq_due ON review_queue(due_date)",
-    "CREATE INDEX IF NOT EXISTS idx_ni_date ON nutrition_items(date)",
     "CREATE INDEX IF NOT EXISTS idx_ni_meal ON nutrition_items(date, meal)",
-    "CREATE INDEX IF NOT EXISTS idx_pr_date ON promises(date)",
     "CREATE INDEX IF NOT EXISTS idx_pr_kind ON promises(kind, date)",
 ]
 
@@ -536,6 +528,22 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     """
     version_before = conn.execute("PRAGMA user_version").fetchone()[0]
     before_tables = _table_names(conn)
+    if version_before >= SCHEMA_VERSION and "daily_reviews" in before_tables:
+        if verbose:
+            print(f"  schema 版本: {version_before}（已是最新，跳过迁移）")
+        return {
+            "version_before": version_before,
+            "version_after": SCHEMA_VERSION,
+            "tracks_migrated": 0,
+            "columns_dropped": [],
+            "body_metrics_created": False,
+            "training_created": False,
+            "habit_logs_created": False,
+            "learning_created": False,
+            "nutrition_created": False,
+            "promises_created": False,
+            "clickup_done_created": False,
+        }
     _migrate_daily_reviews(conn)
     rebuilt = _migrate_exercise_src_check(conn)
     # 断点续迁恢复的旧表可能缺列（如 exercise_src），补列是幂等的，再跑一次
@@ -599,12 +607,17 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
 # ---------------------------------------------------------------------------
 
 def get_conn(db_path: str | None = None) -> sqlite3.Connection:
-    """打开数据库连接（row_factory=sqlite3.Row）。
+    """打开数据库连接（row_factory=sqlite3.Row，启用 WAL + busy_timeout）。
 
     :param db_path: 指定数据库文件；省略则用 config.DB_PATH。
     """
-    conn = sqlite3.connect(db_path or DB_PATH)
+    target = db_path or DB_PATH
+    conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000")
+    if target != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
@@ -622,6 +635,7 @@ def get_readonly_conn(db_path: str | None = None) -> sqlite3.Connection:
         raise FileNotFoundError(f"数据库不存在：{os.path.basename(path)}")
     conn = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute("PRAGMA query_only = ON")
     return conn
 
@@ -636,9 +650,12 @@ def init_db(db_path: str | None = None, schema_path: str | None = None,
     """
     schema_path = schema_path or SCHEMA_PATH
     conn = get_conn(db_path)
-    # 先补列、再建表/建索引：老库可能缺少新列，而索引可能引用它们。
-    # 表不存在时 PRAGMA 返回空集，补列自动跳过，因此对全新库也安全。
     if migrate_legacy:
+        ver = conn.execute("PRAGMA user_version").fetchone()[0]
+        if ver >= SCHEMA_VERSION and "daily_reviews" in _table_names(conn):
+            return conn
+        # 先补列、再建表/建索引：老库可能缺少新列，而索引可能引用它们。
+        # 表不存在时 PRAGMA 返回空集，补列自动跳过，因此对全新库也安全。
         _migrate_daily_reviews(conn)
     with open(schema_path, encoding="utf-8") as f:
         conn.executescript(f.read())
@@ -680,12 +697,13 @@ def upsert(conn: sqlite3.Connection, row: dict, *, overwrite: bool = False) -> N
     默认**不擦除**库中已有值（新值为 None 时保留旧值）；
     需要真正清空某字段时传 ``overwrite=True``。
     """
-    if "iso_week" not in row or row["iso_week"] is None:
-        d = datetime.strptime(row["date"], "%Y-%m-%d")
-        row["iso_week"] = d.isocalendar()[1]
-        row["month"] = d.year * 100 + d.month
-    row.setdefault("ingested_at", datetime.now().isoformat(timespec="seconds"))
-    conn.execute(_upsert_sql(overwrite), [row.get(c) for c in COLUMNS])
+    data = dict(row)
+    if "iso_week" not in data or data["iso_week"] is None:
+        d = datetime.strptime(data["date"], "%Y-%m-%d")
+        data["iso_week"] = d.isocalendar()[1]
+        data["month"] = d.year * 100 + d.month
+    data.setdefault("ingested_at", datetime.now().isoformat(timespec="seconds"))
+    conn.execute(_upsert_sql(overwrite), [data.get(c) for c in COLUMNS])
 
 
 def _upsert_body_sql(overwrite: bool) -> str:
@@ -787,19 +805,21 @@ def upsert_training(
         "DELETE FROM training_items WHERE date=? AND session_key=?",
         (date, sk),
     )
-    for it in items:
-        key = it.get("item_key")
-        if not key:
-            continue
-        conn.execute(
+    rows_to_insert = [
+        [
+            date, sk, key,
+            it.get("item") or key,
+            it.get("sets"), it.get("reps"),
+            it.get("minutes"), it.get("load_kg"),
+        ]
+        for it in items
+        if (key := it.get("item_key"))
+    ]
+    if rows_to_insert:
+        conn.executemany(
             f"INSERT INTO training_items ({', '.join(ITEM_COLUMNS)}) "
             f"VALUES ({', '.join(['?'] * len(ITEM_COLUMNS))})",
-            [
-                date, sk, key,
-                it.get("item") or key,
-                it.get("sets"), it.get("reps"),
-                it.get("minutes"), it.get("load_kg"),
-            ],
+            rows_to_insert,
         )
 
 

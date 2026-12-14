@@ -58,7 +58,7 @@ from ..storage.db import (
     upsert_personal_track,
     upsert_training,
 )
-from .parse import parse_file
+from .parse import parse_text
 
 # 扫描时跳过的子目录（原始素材 / AI 草稿箱 / 旧格式归档，都不属于定稿复盘）
 SKIP_DIRS = (
@@ -106,6 +106,8 @@ def ingest_path(
     overwrite: bool = False,
     prune_tracks: bool = False,
     allow_ai_draft: bool = False,
+    _commit: bool = True,
+    _rebuild_queue: bool = True,
 ) -> dict | None:
     """解析单个 md 文件并 upsert 入库。
 
@@ -131,7 +133,8 @@ def ingest_path(
             "人审去掉标记后再 ingest，或加 --allow-ai-draft"
         )
         return None
-    row = parse_file(path)
+    row = parse_text(raw_md)
+    row["raw_path"] = path
     if not row.get("date"):
         print(f"  [跳过] {os.path.basename(path)}: 未解析到日期")
         return None
@@ -200,7 +203,8 @@ def ingest_path(
                 },
                 overwrite=overwrite,
             )
-        rebuild_review_queue(conn)
+        if _rebuild_queue:
+            rebuild_review_queue(conn)
     # 食物明细 → nutrition_items（独立指标区；不参与四维 G5）
     # 权威是源 md：章节存在即整体替换该日明细（先删后插）——
     # 没有天然主键，只能靠「该日 = md 里那张表」保证可重建与幂等。
@@ -219,7 +223,8 @@ def ingest_path(
             for kind, texts in promises.items()
         }
         row["_promises_replaced"] = replace_promises(conn, row["date"], by_kind)
-    conn.commit()
+    if _commit:
+        conn.commit()
     return row
 
 
@@ -263,6 +268,7 @@ def ingest_all(
     paths = iter_markdown(input_dir)
     ok = 0
     derived = 0
+    saw_learning = False
     for p in paths:
         if not os.path.exists(p):
             continue
@@ -272,13 +278,20 @@ def ingest_all(
             overwrite=overwrite,
             prune_tracks=prune_tracks,
             allow_ai_draft=allow_ai_draft,
+            _commit=False,
+            _rebuild_queue=False,
         )
         if row is None:
             continue
         ok += 1
+        if row.get("_learning") is not None:
+            saw_learning = True
         if row.get("exercise_src") == "derived":
             derived += 1
         _report_row(os.path.relpath(p, input_dir), row)
+    if saw_learning:
+        rebuild_review_queue(conn)
+    conn.commit()
     if derived:
         print(f"  其中 {derived} 天的运动时长由「三件事」描述折算（见 config.BODYWEIGHT_MOVES）")
     return ok

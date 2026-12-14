@@ -58,53 +58,20 @@
 """
 from __future__ import annotations
 
+import importlib
 import sys
 from collections.abc import Callable
 
 from . import __version__
-from .integrations.flags import is_enabled as _integration_enabled
-from .pipeline.clickup import main as clickup_main
-from .pipeline.clickup_fillin import main as clickup_fillin_main
-from .pipeline.clickup_habit import main as clickup_habit_main
-from .pipeline.clickup_pull import main as clickup_pull_main
-from .pipeline.clickup_sync import main as clickup_push_main
-from .pipeline.clickup_task import main as clickup_task_main
-from .pipeline.daily_pull import main as daily_pull_main
-from .pipeline.export import main as export_main
-from .pipeline.import_history import main as import_history_main
-from .pipeline.inbox_archive import main as inbox_archive_main
-from .pipeline.ingest import main as ingest_main
-from .pipeline.keepstrong import main as keepstrong_main
-from .pipeline.mirror import main as mirror_main
-from .pipeline.new_day import is_enabled as _new_day_enabled
-from .pipeline.new_day import main as new_day_main
-from .pipeline.promise_draft import main as promise_draft_main
-from .pipeline.sync_docs import main as sync_docs_main
-from .pipeline.three_things_draft import main as three_things_draft_main
-from .pipeline.vision_intake import main as llm_vision_main
-from .reports.ai_review import main as ai_context_main
-from .reports.analyze import main as analyze_main
-from .reports.body import main as body_main
-from .reports.chart import main as chart_main
-from .reports.clickup_done import main as clickup_done_main
-from .reports.coach import main as coach_main
-from .reports.correlate import main as correlate_main
-from .reports.day_help import main as day_help_main
-from .reports.doctor import main as doctor_main
-from .reports.finalize import main as finalize_main
-from .reports.fuse import main as fuse_main
-from .reports.habits import main as habits_main
-from .reports.improve_draft import main as improve_draft_main
-from .reports.llm_day import main as llm_day_main
-from .reports.llm_finalize import main as llm_finalize_main
-from .reports.llm_review import main as llm_review_main
-from .reports.nutrition import main as nutrition_main
-from .reports.promises import main as promises_main
-from .reports.recompute import main as recompute_main
-from .reports.stats import main as stats_main
-from .reports.steward import main as steward_main
-from .reports.tutor import main as tutor_main
-from .reports.week_done import main as week_done_main
+
+
+def _lazy(module: str, attr: str = "main") -> Callable[[list[str]], int]:
+    """惰性加载子命令入口，避免启动时导入全部 40+ 模块。"""
+    def _runner(rest: list[str]) -> int:
+        mod = importlib.import_module(module, package=__package__)
+        return getattr(mod, attr)(rest)
+    _runner.__name__ = f"{module.rsplit('.', 1)[-1]}_{attr}"
+    return _runner
 
 
 def ensure_utf8_stdio() -> None:
@@ -124,10 +91,14 @@ def ensure_utf8_stdio() -> None:
 
 
 def _week(rest: list[str]) -> int:
+    from .reports.analyze import main as analyze_main
+
     return analyze_main(["week", *rest])
 
 
 def _month(rest: list[str]) -> int:
+    from .reports.analyze import main as analyze_main
+
     return analyze_main(["month", *rest])
 
 
@@ -145,108 +116,108 @@ def _version(_rest: list[str]) -> int:
 
 # 子命令 -> (处理函数, 一行用法)。顺序即帮助里的顺序。
 ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
-    "new-day": (new_day_main, "new-day [YYYY-MM-DD] [--force]"),
+    "new-day": (_lazy(".pipeline.new_day"), "new-day [YYYY-MM-DD] [--force]"),
     "ingest": (
-        ingest_main,
+        _lazy(".pipeline.ingest"),
         "ingest [路径.md] [--overwrite] [--prune-tracks] [--allow-ai-draft] [--mirror]"),
     "week": (
         _week,
         "week [ISO周] [--json] [--write] [--force] [--check] [--polish]"),
     "week-done": (
-        week_done_main, "week-done [ISO周] [--json]"),
+        _lazy(".reports.week_done"), "week-done [ISO周] [--json]"),
     "month": (
         _month,
         "month [YYYYMM] [--json] [--write] [--force] [--check] [--deep] [--polish]"),
-    "ai-context": (ai_context_main, "ai-context [YYYY-MM-DD]"),
+    "ai-context": (_lazy(".reports.ai_review"), "ai-context [YYYY-MM-DD]"),
     "llm-review": (
-        llm_review_main,
+        _lazy(".reports.llm_review"),
         "llm-review [YYYY-MM-DD] [--write] [--dry-run] [--diff] [--stdout] [--md PATH]"),
     "llm-vision": (
-        llm_vision_main,
+        _lazy(".pipeline.vision_intake"),
         "llm-vision --image PATH [--image ...] --date D "
         "[--kind auto|diet|sleep|screen] [--write] [--diff] [--dry-run]"),
     "llm-day": (
-        llm_day_main,
+        _lazy(".reports.llm_day"),
         "llm-day --image PATH [--image ...] --date D "
         "[--kind auto|diet|sleep|screen] [--review] [--write] "
         "[--archive-inbox] [--diff] [--dry-run]"),
     "llm-finalize": (
-        llm_finalize_main,
+        _lazy(".reports.llm_finalize"),
         "llm-finalize [YYYY-MM-DD] [--write] [--dry-run] [--diff] [--md PATH]"),
     "inbox-archive": (
-        inbox_archive_main,
+        _lazy(".pipeline.inbox_archive"),
         "inbox-archive --date D --file PATH [--file ...] [--write] [--dry-run]"),
     "import-history": (
-        import_history_main, "import-history [--check] [--src DIR]"),
+        _lazy(".pipeline.import_history"), "import-history [--check] [--src DIR]"),
     "clickup": (
-        clickup_main,
+        _lazy(".pipeline.clickup"),
         "clickup [YYYY-MM-DD] [--out DIR] [--stdout] [--list ID] [--with-habits] [--no-fillin]"),
     "clickup-fillin": (
-        clickup_fillin_main,
+        _lazy(".pipeline.clickup_fillin"),
         "clickup-fillin [YYYY-MM-DD] [--apply] [--dry-run]"),
     "clickup-push": (
-        clickup_push_main,
+        _lazy(".pipeline.clickup_sync"),
         "clickup-push [YYYY-MM-DD] [--apply] [--dry-run] [--list ID]"),
     "clickup-habit": (
-        clickup_habit_main,
+        _lazy(".pipeline.clickup_habit"),
         "clickup-habit --habit lianlian [--date D] [--apply|--yes] [--stdout]"),
     "clickup-task": (
-        clickup_task_main,
+        _lazy(".pipeline.clickup_task"),
         "clickup-task (--create NAME | --status ID S | --comment ID TEXT) [--list ID] [--apply]"),
     "clickup-pull": (
-        clickup_pull_main,
+        _lazy(".pipeline.clickup_pull"),
         "clickup-pull [--days N] [--list ID] [--dry-run]"),
     "clickup-done": (
-        clickup_done_main,
+        _lazy(".reports.clickup_done"),
         "clickup-done [YYYY-MM-DD] [结束日期] [--json]"),
     "keepstrong": (
-        keepstrong_main,
+        _lazy(".pipeline.keepstrong"),
         "keepstrong [--date D] [--write] [--ingest] | --action-history/--templates | "
         "--set-weight/--create-template/--plan-command --yes"),
-    "doctor": (doctor_main, "doctor"),
+    "doctor": (_lazy(".reports.doctor"), "doctor"),
     "day-help": (
-        day_help_main,
+        _lazy(".reports.day_help"),
         "day-help [YYYY-MM-DD] [--date D] [--mode workbuddy|deepseek]"),
     "finalize": (
-        finalize_main,
+        _lazy(".reports.finalize"),
         "finalize [--date YYYY-MM-DD] [--apply]"),
-    "body": (body_main, "body [--json]"),
-    "coach": (coach_main, "coach [YYYY-MM-DD] [--json]"),
+    "body": (_lazy(".reports.body"), "body [--json]"),
+    "coach": (_lazy(".reports.coach"), "coach [YYYY-MM-DD] [--json]"),
     "habits": (
-        habits_main,
+        _lazy(".reports.habits"),
         "habits [--json] [--sync [YYYY-MM-DD [YYYY-MM-DD]] [--dry-run]]"),
-    "daily-pull": (daily_pull_main, "daily-pull [--date YYYY-MM-DD] [--apply]"),
+    "daily-pull": (_lazy(".pipeline.daily_pull"), "daily-pull [--date YYYY-MM-DD] [--apply]"),
     "promise-draft": (
-        promise_draft_main,
+        _lazy(".pipeline.promise_draft"),
         "promise-draft [--date YYYY-MM-DD] [--stdout] [--out DIR]"),
     "three-things-draft": (
-        three_things_draft_main,
+        _lazy(".pipeline.three_things_draft"),
         "three-things-draft [--date YYYY-MM-DD] [--stdout] [--out DIR]"),
     "improve-draft": (
-        improve_draft_main,
+        _lazy(".reports.improve_draft"),
         "improve-draft [--date YYYY-MM-DD] [--stdout] [--out DIR]"),
-    "nutrition": (nutrition_main, "nutrition [YYYY-MM-DD] [--json]"),
+    "nutrition": (_lazy(".reports.nutrition"), "nutrition [YYYY-MM-DD] [--json]"),
     "promises": (
-        promises_main, "promises [起始日期] [结束日期] [--json]"),
-    "tutor": (tutor_main, "tutor [YYYY-MM-DD] [--json]"),
+        _lazy(".reports.promises"), "promises [起始日期] [结束日期] [--json]"),
+    "tutor": (_lazy(".reports.tutor"), "tutor [YYYY-MM-DD] [--json]"),
     "steward": (
-        steward_main,
+        _lazy(".reports.steward"),
         "steward --slot morning|evening|week [日期|ISO周] [--json] [--todo TEXT]"),
-    "fuse": (fuse_main, "fuse"),
-    "sync-docs": (sync_docs_main, "sync-docs [--check]"),
+    "fuse": (_lazy(".reports.fuse"), "fuse"),
+    "sync-docs": (_lazy(".pipeline.sync_docs"), "sync-docs [--check]"),
     "recompute-scores": (
-        recompute_main, "recompute-scores [--apply] [--db PATH]"),
-    "export": (export_main, "export [--format csv|json] [--out DIR] [--stdout]"),
+        _lazy(".reports.recompute"), "recompute-scores [--apply] [--db PATH]"),
+    "export": (_lazy(".pipeline.export"), "export [--format csv|json] [--out DIR] [--stdout]"),
     "mirror": (
-        mirror_main,
+        _lazy(".pipeline.mirror"),
         "mirror [--apply] [--src DIR] [--target DIR] [--no-prune] [--force]"),
 
-    "stats": (stats_main, "stats [--json]"),
+    "stats": (_lazy(".reports.stats"), "stats [--json]"),
     "chart": (
-        chart_main,
+        _lazy(".reports.chart"),
         "chart [--type body|training|nutrition|all] [--out DIR] [--stdout]"),
     "correlate": (
-        correlate_main, "correlate [--json] [--min-samples N]"),
+        _lazy(".reports.correlate"), "correlate [--json] [--min-samples N]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "version": (_version, "version"),
@@ -259,6 +230,9 @@ def disabled_commands() -> set[str]:
     与各模块的闸门读的是**同一份配置**，所以不会出现「帮助里说开着、一跑却拒绝」
     （或反过来）这种两处口径打架的情况。新增开关时在这里加一行即可。
     """
+    from .integrations.flags import is_enabled as _integration_enabled
+    from .pipeline.new_day import is_enabled as _new_day_enabled
+
     off: set[str] = set()
     if not _new_day_enabled():
         off.add("new-day")

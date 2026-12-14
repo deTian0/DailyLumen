@@ -208,17 +208,16 @@ def _training_line(st: dict) -> str:
 
 def completeness(conn, where: str, params: tuple) -> tuple[float, list[tuple[str, int]]]:
     """核心字段完整度 -> (完整率, [(字段, 缺失天数), ...] 按缺失降序)。"""
-    n = conn.execute(
-        f"SELECT COUNT(*) FROM daily_reviews WHERE {where}", params
-    ).fetchone()[0]
+    null_exprs = ", ".join(f"SUM({col} IS NULL)" for col in _CORE_FIELDS)
+    row = conn.execute(
+        f"SELECT COUNT(*), {null_exprs} FROM daily_reviews WHERE {where}", params
+    ).fetchone()
+    n = int(row[0] or 0) if row else 0
     if not n:
         return 0.0, []
     missing: list[tuple[str, int]] = []
-    for col in _CORE_FIELDS:
-        m = conn.execute(
-            f"SELECT COUNT(*) FROM daily_reviews WHERE {where} AND {col} IS NULL",
-            params,
-        ).fetchone()[0]
+    for idx, col in enumerate(_CORE_FIELDS, start=1):
+        m = int(row[idx] or 0)
         if m:
             missing.append((col, m))
     missing.sort(key=lambda x: -x[1])
@@ -490,19 +489,29 @@ def collect(conn, where: str, params: tuple, title: str) -> dict | None:
     返回 None 表示该区间没有任何记录。要点：**先取数、再渲染**，
     这样 `--json` 与文本报告不可能出现口径分歧。
     """
-    n = conn.execute(
-        f"SELECT COUNT(*) FROM daily_reviews WHERE {where}", params
-    ).fetchone()[0]
+    fields = _MONTH_FIELDS if "month" in where else _WEEK_FIELDS
+    avg_cols = [*DIMENSIONS, "system_score", "commute_done", "breakfast_on_time",
+                *(col for col, _ in fields)]
+    avg_sql = ", ".join(f"AVG({c})" for c in avg_cols)
+    agg = conn.execute(
+        f"SELECT COUNT(*), {avg_sql} FROM daily_reviews WHERE {where}", params
+    ).fetchone()
+    n = int(agg[0] or 0) if agg else 0
     if not n:
         return None
 
-    dims = {DIM_LABEL[d]: _avg(conn, d, where, params) for d in DIMENSIONS}
-    adh = conn.execute(
-        f"SELECT AVG(commute_done), AVG(breakfast_on_time) "
-        f"FROM daily_reviews WHERE {where}",
-        params,
-    ).fetchone()
-    fields = _MONTH_FIELDS if "month" in where else _WEEK_FIELDS
+    def _agg(i: int) -> float | None:
+        v = agg[i]
+        return round(v, 2) if v is not None else None
+
+    dim_count = len(DIMENSIONS)
+    dims = {DIM_LABEL[d]: _agg(1 + i) for i, d in enumerate(DIMENSIONS)}
+    system_avg = _agg(1 + dim_count)
+    commute_pct = agg[2 + dim_count]
+    breakfast_pct = agg[3 + dim_count]
+    field_base = 4 + dim_count
+    field_avgs = {lbl: _agg(field_base + i) for i, (_col, lbl) in enumerate(fields)}
+
     rate, missing = completeness(conn, where, params)
     worst = min(
         ((DIM_LABEL[d], dims[DIM_LABEL[d]]) for d in DIMENSIONS),
@@ -511,13 +520,13 @@ def collect(conn, where: str, params: tuple, title: str) -> dict | None:
     return {
         "title": title,
         "days": n,
-        "system_avg": _avg(conn, "system_score", where, params),
+        "system_avg": system_avg,
         "dims": dims,
-        "breakfast_on_time_pct": adh[1],   # 0-1 浮点，渲染走 _pct
-        "commute_pct": adh[0],
+        "breakfast_on_time_pct": breakfast_pct,   # 0-1 浮点，渲染走 _pct
+        "commute_pct": commute_pct,
         "training": training_stats(conn, where, params),
         "derived_days": derived_count(conn, where, params),
-        "field_avgs": {lbl: _avg(conn, col, where, params) for col, lbl in fields},
+        "field_avgs": field_avgs,
         "macros": _macro_stats(conn, where, params),
         "completeness": {
             "rate": round(rate, 4),
@@ -910,15 +919,22 @@ def week_highlights(conn, iso_week: int) -> dict:
     prev_wk = _prev_data_week(conn, iso_week)
     if prev_wk is not None:
         out["prev_week"] = prev_wk
-        for f, label, _ in _HL_FIELDS:
-            c = _avg(conn, f, "iso_week=?", (iso_week,))
-            p = _avg(conn, f, "iso_week=?", (prev_wk,))
+        hl_sql = ", ".join(f"AVG({f})" for f, _, _ in _HL_FIELDS)
+        cur_avgs = conn.execute(
+            f"SELECT {hl_sql} FROM daily_reviews WHERE iso_week=?", (iso_week,)
+        ).fetchone()
+        prev_avgs = conn.execute(
+            f"SELECT {hl_sql} FROM daily_reviews WHERE iso_week=?", (prev_wk,)
+        ).fetchone()
+        for idx, (f, label, _) in enumerate(_HL_FIELDS):
+            c = round(cur_avgs[idx], 2) if cur_avgs and cur_avgs[idx] is not None else None
+            p = round(prev_avgs[idx], 2) if prev_avgs and prev_avgs[idx] is not None else None
             if c is None and p is None:
                 continue
             out["deltas"].append({
                 "field": f, "label": label,
-                "cur": round(c, 2) if c is not None else None,
-                "prev": round(p, 2) if p is not None else None,
+                "cur": c,
+                "prev": p,
                 "delta": round(c - p, 2) if (c is not None and p is not None) else None,
             })
 
