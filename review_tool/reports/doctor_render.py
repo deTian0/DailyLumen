@@ -10,11 +10,15 @@ _MARK_UNICODE = {
     "ok": "✓",
     "warn": "⚠️",
     "crit": "✗",
+    "up": "▲",
+    "down": "▼",
 }
 _MARK_ASCII = {
     "ok": "[OK]",
     "warn": "[!]",
     "crit": "[x]",
+    "up": "^",
+    "down": "v",
 }
 
 
