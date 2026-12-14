@@ -67,6 +67,138 @@ class TestGitignoreWhitelist(unittest.TestCase):
         self.assertIn("/每日复盘/", pats)
 
 
+# ---------------------------------------------------------------------------
+# L2 / P9.2：入库图片白名单 + 禁止依赖真实样例路径 + 禁止个人应用清单入库
+# ---------------------------------------------------------------------------
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+
+# 允许跟踪的图片（相对仓库根、正斜杠）。新增合成夹具时必须显式加入本集合。
+_TRACKED_IMAGE_ALLOWLIST = frozenset({
+    "docs/prototypes/ref-neumorphic-dashboard.png",
+    "docs/prototypes/web-dashboard-neu-prototype.jpg",
+    "docs/prototypes/web-dashboard-neu-v2.jpg",
+    "tests/fixtures/smoke_nutrition_label.png",
+})
+
+# 源码中禁止出现的真实样例路径片段（文档 / 计划 md 可讨论该目录）
+_FORBIDDEN_SAMPLE_PATH_RE = re.compile(
+    r"local[/\\]+samples(?:[/\\]|$)|samples[/\\]+mi-fitness",
+    re.IGNORECASE,
+)
+
+# 个人映射类文件名：仓库不得跟踪（示例应放 docs/ 或 .env.example 说明）
+_FORBIDDEN_PERSONAL_BASENAMES = frozenset({
+    "app_categories.json",
+    "redact_terms.txt",
+})
+
+_SOURCE_CODE_EXTS = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+
+# 本守卫文件自身需要写出被禁路径字符串，故排除
+_SAMPLE_PATH_SCAN_EXCLUDE = frozenset({
+    "tests/architecture/test_repo_layout.py",
+    "tests/architecture/test_privacy_guard.py",
+})
+
+
+def _tracked_files() -> list[str]:
+    """用 git ls-files 列出已跟踪路径（正斜杠）；无 git 时回退为空。"""
+    import subprocess
+
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", ROOT, "ls-files", "-z"],
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return [p.replace("\\", "/") for p in out.decode("utf-8", "replace").split("\0") if p]
+
+
+class TestTrackedImageWhitelist(unittest.TestCase):
+    def test_tracked_images_are_allowlisted(self):
+        """tests/ 与 docs/ 下入库图片必须在白名单；禁止把真实截图塞进仓库。"""
+        tracked = _tracked_files()
+        self.assertTrue(tracked, "git ls-files 应返回已跟踪文件（本测试依赖 git）")
+        offenders: list[str] = []
+        for rel in tracked:
+            ext = os.path.splitext(rel)[1].lower()
+            if ext not in _IMAGE_EXTS:
+                continue
+            # 仅约束 tests/ 与 docs/（web/node_modules 等不入库；其它层一般不应有图）
+            if not (rel.startswith("tests/") or rel.startswith("docs/")):
+                # 仓库根或其它路径若出现图片也一律要求进白名单
+                if rel not in _TRACKED_IMAGE_ALLOWLIST:
+                    offenders.append(rel)
+                continue
+            if rel not in _TRACKED_IMAGE_ALLOWLIST:
+                offenders.append(rel)
+        self.assertEqual(
+            offenders,
+            [],
+            "发现未白名单的入库图片（合成夹具请先加入 "
+            "tests/architecture/test_repo_layout.py::_TRACKED_IMAGE_ALLOWLIST）:\n  "
+            + "\n  ".join(offenders),
+        )
+
+    def test_allowlist_entries_exist_when_tracked(self):
+        """白名单里的路径若已被跟踪则文件必须存在；未跟踪的条目允许预留。"""
+        tracked = set(_tracked_files())
+        missing = [
+            p for p in sorted(_TRACKED_IMAGE_ALLOWLIST)
+            if p in tracked and not os.path.isfile(os.path.join(ROOT, p.replace("/", os.sep)))
+        ]
+        self.assertEqual(missing, [], f"白名单图片已跟踪但磁盘缺失: {missing}")
+
+
+class TestNoRealSamplePathReferences(unittest.TestCase):
+    def test_source_code_does_not_reference_local_samples(self):
+        """业务/测试源码不得依赖 local/samples（真实截图只在本机，不入库）。"""
+        hits: list[str] = []
+        for rel in _tracked_files():
+            if rel in _SAMPLE_PATH_SCAN_EXCLUDE:
+                continue
+            ext = os.path.splitext(rel)[1].lower()
+            if ext not in _SOURCE_CODE_EXTS:
+                continue
+            fp = os.path.join(ROOT, rel.replace("/", os.sep))
+            try:
+                with open(fp, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            if _FORBIDDEN_SAMPLE_PATH_RE.search(text):
+                hits.append(rel)
+        self.assertEqual(
+            hits,
+            [],
+            "源码引用了 local/samples 或 mi-fitness 真实样例路径，请改用 tests/fixtures 合成数据:\n  "
+            + "\n  ".join(hits),
+        )
+
+
+class TestNoPersonalAppListsTracked(unittest.TestCase):
+    def test_personal_mapping_files_not_tracked(self):
+        """个人应用分类 / 脱敏词表不得入库（放 local/，仓库只带通用示例说明）。"""
+        offenders = [
+            rel for rel in _tracked_files()
+            if os.path.basename(rel).lower() in _FORBIDDEN_PERSONAL_BASENAMES
+        ]
+        self.assertEqual(
+            offenders,
+            [],
+            "个人映射文件被跟踪，应移入 local/ 并确保已被 gitignore:\n  "
+            + "\n  ".join(offenders),
+        )
+
+    def test_gitignore_documents_samples_and_import(self):
+        """.gitignore 须显式说明 local/samples 与 local/import（即便已被 local/** 覆盖）。"""
+        with open(GITIGNORE, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("local/samples", text)
+        self.assertIn("local/import", text)
+
+
 class TestProjectSkills(unittest.TestCase):
     def _skill_dirs(self) -> list[str]:
         if not os.path.isdir(SKILLS_DIR):

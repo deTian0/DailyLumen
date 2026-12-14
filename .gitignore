@@ -5,6 +5,12 @@
 #   远程只跟踪占位：local/.gitkeep + local/README.md
 #   实体（复盘 md / 截图 / db / exports / .env / 备份…）本机写入、全部忽略
 #   详见 docs/隐私与配置归一路线图.md §2.3
+#
+#   显式约定（第二轮 L2 / P9.2，已被 local/** 覆盖，写在这里防误提交）：
+#   - local/samples/   真实设备截图样例（如 mi-fitness），仅本机分析用，严禁入库
+#   - local/import/    通用导入收件箱（processed/ / failed/），含导出包与错误日志
+#   - local/app_categories.json / local/redact_terms.txt  个人映射与脱敏词表
+#   测试夹具只用合成数据，放 tests/fixtures/；新入库图片须先加入白名单测试
 # ---------------------------------------------------------------------------
 local/**
 !local/.gitkeep
