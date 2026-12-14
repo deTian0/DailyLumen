@@ -1,0 +1,21 @@
+name: Bug Report
+description: Report a reproducible bug in DailyLumen CLI or Web UI
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Please do NOT include personal review logs, tokens, or real .env values.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (using synthetic data)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version (`python -m review_tool version`)
