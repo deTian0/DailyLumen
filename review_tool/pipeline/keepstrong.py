@@ -827,5 +827,44 @@ def main(
     return 0
 
 
+__all__ = [
+    "ACTIONS_PAGE_SIZE",
+    "BODY_LOGS_PAGE_SIZE",
+    "COMPLETED_STATUS",
+    "INBOX_PREFIX",
+    "MAX_PAGES",
+    "OFFLINE_FALLBACK_HINT",
+    "PRODUCT_CN",
+    "RECORDS_PAGE_SIZE",
+    "TZ_OFFSET_MIN",
+    "USAGE",
+    "ApiKeyExpired",
+    "Client",
+    "CredError",
+    "KeepStrongError",
+    "KeyGuidance",
+    "Opener",
+    "RateLimited",
+    "SkillUpdateRequired",
+    "Sleeper",
+    "build_headers",
+    "collect",
+    "day_str_to_iso",
+    "encode_query",
+    "filter_completed_records",
+    "format_write_preview",
+    "is_completed_record",
+    "iso_weekday_cn",
+    "load_api_key",
+    "main",
+    "new_idempotency_key",
+    "render_material",
+    "to_day_str",
+    "verify_body_log_response",
+    "verify_schedule_response",
+    "verify_weight_response",
+]
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

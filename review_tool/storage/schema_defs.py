@@ -1,0 +1,273 @@
+"""SQLite 表结构常量、列清单与索引定义（从 storage/db.py 拆出，T13）。"""
+from __future__ import annotations
+
+import sqlite3
+
+# 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
+SCHEMA_VERSION = 12
+
+# 数据表所有列（顺序即 upsert 列顺序）
+COLUMNS = [
+    "date", "weekday", "iso_week", "month", "training_day",
+    "sleep_h", "sleep_quality", "bedtime",
+    "wake_time", "nap_min", "deep_sleep_pct", "awake_count",
+    "exercise_min", "exercise_src",
+    "commute_done",
+    "diet_kcal", "carbs_g", "fat_g", "protein_g",
+    "meals_count", "breakfast_on_time", "phone_h",
+    "deepwork_h", "learn_h", "life_h", "energy", "mood",
+    "health_score", "work_score", "learn_score", "life_score",
+    "system_score", "summary", "raw_path", "ingested_at",
+]
+
+# 这些列在任何情况下都跟着新值走（元数据 / 派生值，不是用户填报值）
+# exercise_src 也在此列：它由 parse 每次重新判定（record / derived / None），
+# 若走 COALESCE 就会出现「用户改成手填了、来源还写着 derived」的陈旧标记。
+_ALWAYS_OVERWRITE = {"raw_path", "ingested_at", "iso_week", "month", "exercise_src"}
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _table_names(conn: sqlite3.Connection) -> set[str]:
+    return {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+    )}
+
+
+# ---------------------------------------------------------------------------
+# 增量迁移
+# ---------------------------------------------------------------------------
+
+# 老库缺少的列: (列名, ALTER 语句)。只增不改，保证已有数据无损。
+_ADD_COLUMNS = [
+    ("carbs_g", "ALTER TABLE daily_reviews ADD COLUMN carbs_g INTEGER CHECK (carbs_g IS NULL OR carbs_g >= 0)"),
+    ("fat_g", "ALTER TABLE daily_reviews ADD COLUMN fat_g INTEGER CHECK (fat_g IS NULL OR fat_g >= 0)"),
+    ("protein_g", "ALTER TABLE daily_reviews ADD COLUMN protein_g INTEGER CHECK (protein_g IS NULL OR protein_g >= 0)"),
+    ("exercise_src", "ALTER TABLE daily_reviews ADD COLUMN exercise_src TEXT"),
+    # v11 -> v12：睡眠结构扩展。只记录 + 趋势，不参与四维评分。
+    # ALTER 加不了 CHECK（SQLite 限制），新库走 schema.sql 带约束、老库升级无约束。
+    ("wake_time", "ALTER TABLE daily_reviews ADD COLUMN wake_time INTEGER"),
+    ("nap_min", "ALTER TABLE daily_reviews ADD COLUMN nap_min INTEGER"),
+    ("deep_sleep_pct", "ALTER TABLE daily_reviews ADD COLUMN deep_sleep_pct INTEGER"),
+    ("awake_count", "ALTER TABLE daily_reviews ADD COLUMN awake_count INTEGER"),
+]
+
+_TRACKS_DDL = """
+CREATE TABLE personal_tracks (
+    date      TEXT NOT NULL,
+    track_key TEXT NOT NULL,
+    category  TEXT NOT NULL,
+    item_key  TEXT NOT NULL,
+    item      TEXT NOT NULL,
+    done      INTEGER CHECK (done IS NULL OR done IN (0, 1)),
+    note      TEXT,
+    PRIMARY KEY (date, track_key)
+)
+"""
+
+# 索引统一在迁移完成后创建：老库的表在迁移前可能没有 item_key 列，
+# 若把 CREATE INDEX 写进 schema.sql，升级途中会「引用尚不存在的列」而失败。
+_INDEXES = [
+    "CREATE INDEX IF NOT EXISTS idx_iso_week ON daily_reviews(iso_week)",
+    "CREATE INDEX IF NOT EXISTS idx_month ON daily_reviews(month)",
+    "CREATE INDEX IF NOT EXISTS idx_pt_item ON personal_tracks(item_key)",
+    "CREATE INDEX IF NOT EXISTS idx_ti_item ON training_items(item_key)",
+    "CREATE INDEX IF NOT EXISTS idx_hl_habit ON habit_logs(habit_key)",
+    "CREATE INDEX IF NOT EXISTS idx_ll_topic ON learning_logs(topic_key)",
+    "CREATE INDEX IF NOT EXISTS idx_rq_due ON review_queue(due_date)",
+    "CREATE INDEX IF NOT EXISTS idx_ni_meal ON nutrition_items(date, meal)",
+    "CREATE INDEX IF NOT EXISTS idx_pr_kind ON promises(kind, date)",
+]
+
+# 体征表（v5）：与 schema.sql 对齐；迁移路径在 schema 未跑时也能建表
+_BODY_METRICS_DDL = """
+CREATE TABLE IF NOT EXISTS body_metrics (
+    date         TEXT PRIMARY KEY,
+    weight_kg    REAL
+        CHECK (weight_kg IS NULL OR (weight_kg > 0 AND weight_kg < 400)),
+    body_fat_pct REAL
+        CHECK (body_fat_pct IS NULL OR (body_fat_pct BETWEEN 0 AND 70)),
+    waist_cm     REAL
+        CHECK (waist_cm IS NULL OR (waist_cm > 0 AND waist_cm < 300)),
+    src          TEXT
+        CHECK (src IS NULL OR src IN ('scale', 'manual')),
+    note         TEXT
+)
+"""
+
+BODY_COLUMNS = [
+    "date", "weight_kg", "body_fat_pct", "waist_cm", "src", "note",
+]
+# src 跟着新值走（与 exercise_src 同理）；用户填报的数值走 COALESCE
+_BODY_ALWAYS_OVERWRITE = {"src"}
+
+# 训练课 / 明细（v6）
+_TRAINING_SESSIONS_DDL = """
+CREATE TABLE IF NOT EXISTS training_sessions (
+    date        TEXT NOT NULL,
+    session_key TEXT NOT NULL,
+    plan_name   TEXT,
+    src         TEXT
+        CHECK (src IS NULL OR src IN ('lianlian', 'self')),
+    total_min   INTEGER
+        CHECK (total_min IS NULL OR total_min >= 0),
+    note        TEXT,
+    PRIMARY KEY (date, session_key)
+)
+"""
+
+_TRAINING_ITEMS_DDL = """
+CREATE TABLE IF NOT EXISTS training_items (
+    date        TEXT NOT NULL,
+    session_key TEXT NOT NULL,
+    item_key    TEXT NOT NULL,
+    item        TEXT NOT NULL,
+    sets        INTEGER,
+    reps        INTEGER,
+    minutes     REAL,
+    load_kg     REAL,
+    PRIMARY KEY (date, session_key, item_key)
+)
+"""
+
+SESSION_COLUMNS = [
+    "date", "session_key", "plan_name", "src", "total_min", "note",
+]
+ITEM_COLUMNS = [
+    "date", "session_key", "item_key", "item", "sets", "reps", "minutes", "load_kg",
+]
+
+# 行为习惯（v7）
+_HABIT_LOGS_DDL = """
+CREATE TABLE IF NOT EXISTS habit_logs (
+    date      TEXT NOT NULL,
+    habit_key TEXT NOT NULL,
+    category  TEXT NOT NULL,
+    item      TEXT NOT NULL,
+    done      INTEGER
+        CHECK (done IS NULL OR done IN (0, 1)),
+    src       TEXT,
+    note      TEXT,
+    PRIMARY KEY (date, habit_key)
+)
+"""
+
+HABIT_COLUMNS = [
+    "date", "habit_key", "category", "item", "done", "src", "note",
+]
+
+# 学习记录 + 复习队列（v8）
+_LEARNING_LOGS_DDL = """
+CREATE TABLE IF NOT EXISTS learning_logs (
+    date      TEXT NOT NULL,
+    topic_key TEXT NOT NULL,
+    topic     TEXT NOT NULL,
+    minutes   REAL
+        CHECK (minutes IS NULL OR minutes >= 0),
+    src       TEXT
+        CHECK (src IS NULL OR src IN ('clickup', 'self', 'course')),
+    artifact  TEXT,
+    PRIMARY KEY (date, topic_key)
+)
+"""
+
+_REVIEW_QUEUE_DDL = """
+CREATE TABLE IF NOT EXISTS review_queue (
+    topic_key TEXT PRIMARY KEY,
+    topic     TEXT NOT NULL,
+    stage     INTEGER NOT NULL DEFAULT 0,
+    due_date  TEXT NOT NULL,
+    last_seen TEXT,
+    note      TEXT
+)
+"""
+
+LEARNING_COLUMNS = [
+    "date", "topic_key", "topic", "minutes", "src", "artifact",
+]
+QUEUE_COLUMNS = [
+    "topic_key", "topic", "stage", "due_date", "last_seen", "note",
+]
+
+# 食物明细（v9 / M25）：独立指标区，不参与四维评分（G5），kcal 为估算值
+# 列名用 item 而非路线图里写的 desc —— `desc` 是 SQL 保留字，
+# 且本库其它明细表（training_items / personal_tracks / habit_logs）已统一用 item。
+# seq 是同日表内顺序，保证「从 md 100% 可重建」（无天然主键）。
+_NUTRITION_ITEMS_DDL = """
+CREATE TABLE IF NOT EXISTS nutrition_items (
+    date      TEXT NOT NULL,
+    seq       INTEGER NOT NULL
+        CHECK (seq >= 0),
+    meal      TEXT NOT NULL
+        CHECK (meal IN ('breakfast', 'lunch', 'dinner', 'snack', 'other')),
+    item      TEXT NOT NULL,
+    kcal      REAL
+        CHECK (kcal IS NULL OR (kcal >= 0 AND kcal <= 5000)),
+    protein_g REAL
+        CHECK (protein_g IS NULL OR (protein_g >= 0 AND protein_g <= 500)),
+    carb_g    REAL
+        CHECK (carb_g IS NULL OR (carb_g >= 0 AND carb_g <= 1000)),
+    fat_g     REAL
+        CHECK (fat_g IS NULL OR (fat_g >= 0 AND fat_g <= 500)),
+    note      TEXT,
+    PRIMARY KEY (date, seq)
+)
+"""
+
+NUTRITION_COLUMNS = [
+    "date", "seq", "meal", "item", "kcal", "protein_g", "carb_g", "fat_g", "note",
+]
+
+# 承诺（v10 / M29）：改进点 + 明日 Top 3，独立指标区，**不参与四维评分**
+# 权威：md「## 三、一个改进点」「## 四、明日 Top 3」→ ingest；可从 md 100% 重建
+# - date 记**写下承诺那天**，对账对象是次日（due 由 date 推导，不落库）
+# - kind ∈ {improvement, plan}；seq 是同日同类内顺序（无天然主键）
+# - bucket 是分类桶（learn/exercise/...），由 core.promises.classify 派生，
+#   随「先删后插」同步，因此仍满足「可从 md 重建」
+_PROMISES_DDL = """
+CREATE TABLE IF NOT EXISTS promises (
+    date   TEXT NOT NULL,
+    kind   TEXT NOT NULL
+        CHECK (kind IN ('improvement', 'plan')),
+    seq    INTEGER NOT NULL
+        CHECK (seq >= 0),
+    text   TEXT NOT NULL,
+    bucket TEXT,
+    PRIMARY KEY (date, kind, seq)
+)
+"""
+
+PROMISES_COLUMNS = ["date", "kind", "seq", "text", "bucket"]
+
+# --- v11：ClickUp 已完成任务快照（D2 / v1.37.0） ---------------------------
+#
+# 为什么快照而不是实时查：
+#   1. 报告必须离线可用（`promises` / 周报 / doctor 都不该依赖网络）；
+#   2. ClickUp 的 60s 超时 + 分页会让一次周报卡住十几秒；
+#   3. **可复现**：同一天的判定不能因为「今天 ClickUp 又改了」而变。
+#
+# date 是**归属日**（`clickup.completion_day`：date_closed 那天，命中回拨取 due_date），
+# 与 promises 的「次日」口径对齐。
+# 权威方向：ClickUp → 本表（只读）。**绝不由本表反推复盘**。
+_CLICKUP_DONE_DDL = """
+CREATE TABLE IF NOT EXISTS clickup_done (
+    date    TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    list_id TEXT NOT NULL,
+    name    TEXT NOT NULL,
+    owner   TEXT,
+    minutes REAL,
+    subject TEXT,
+    is_self INTEGER
+        CHECK (is_self IN (0, 1)),
+    status  TEXT,
+    PRIMARY KEY (date, task_id)
+)
+"""
+
+CLICKUP_DONE_COLUMNS = [
+    "date", "task_id", "list_id", "name", "owner", "minutes", "subject",
+    "is_self", "status",
+]
