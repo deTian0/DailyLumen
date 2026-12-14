@@ -828,6 +828,11 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
         # 承诺覆盖（建议性：近 30 天有复盘却没写改进点/Top 3 的天数）
         result["promise_coverage"] = promise_coverage(conn, today=today)
 
+        # C2：承诺连续未兑现闭环提醒（建议性；可被忽略并持久化）
+        from .promise_alerts import detect_promise_miss_streaks
+
+        result["promise_miss_streaks"] = detect_promise_miss_streaks(conn)
+
         # R3：habit_logs ↔ personal_tracks key 隔离（交集非空 → 不健康）
         result["habit_track_overlap"] = habit_track_key_overlap(conn)
 

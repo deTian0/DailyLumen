@@ -71,6 +71,27 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
         with readonly(db_path) as conn:
             return lq.promises(conn, start, end)
 
+    @router.get("/promises/alerts")
+    def get_promise_alerts(threshold: int | None = Query(default=None)) -> dict[str, Any]:
+        from ..config import PROMISE_MISS_STREAK_DAYS
+        from ..reports.promise_alerts import detect_promise_miss_streaks
+
+        thr = threshold if threshold is not None else PROMISE_MISS_STREAK_DAYS
+        with readonly(db_path) as conn:
+            alerts = detect_promise_miss_streaks(conn, threshold=thr)
+        return {"threshold": thr, "alerts": alerts}
+
+    @router.post("/promises/alerts/dismiss")
+    def post_promise_alert_dismiss(
+        bucket: str = Query(...),
+        last_missed_date: str | None = Query(default=None),
+        reason: str = Query(default=""),
+    ) -> dict[str, Any]:
+        from ..reports.promise_alerts import dismiss_promise_alert
+
+        rec = dismiss_promise_alert(bucket, reason=reason, last_missed_date=last_missed_date)
+        return {"dismissed": True, "record": rec}
+
     @router.get("/correlate", response_model=DomainOut)
     def get_correlate(min_samples: int | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:

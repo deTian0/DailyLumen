@@ -571,6 +571,14 @@ def render(result: dict, *, encoding: str | None = None) -> str:
                 f" → `{item['fix_cmd']}`"
             )
 
+    p_alerts = result.get("promise_miss_streaks") or []
+    if p_alerts:
+        L.append("")
+        L.append(f"[承诺连续未兑现提醒]（建议性，共 {len(p_alerts)} 项）")
+        for a in p_alerts:
+            L.append(f"  {warn} [{a['label']}] 连续 {a['streak']} 天未兑现（截至 {a['latest_missed']}）")
+            L.append(f"      建议缩小目标: {a['suggestion']}")
+
     md_drift = result.get("md_db_drift") or []
     if md_drift:
         L.append("")
@@ -831,6 +839,20 @@ def summarize(result: dict) -> dict:
                  count=len(abs_f),
                  summary=f"{len(abs_f)} 维触发（长期低位不算绝对熔断态）",
                  advice="详情: python -m review_tool fuse")
+
+    p_alerts = result.get("promise_miss_streaks") or []
+    if p_alerts:
+        first = p_alerts[0]
+        labels = "、".join(f"{a['label']}({a['streak']}天)" for a in p_alerts[:4])
+        _add(
+            "promise_miss_streaks",
+            "承诺连续未兑现",
+            "warn",
+            count=len(p_alerts),
+            summary=f"{labels} 连续未兑现",
+            advice=first["suggestion"],
+            affects_health=False,
+        )
 
     md_drift = result.get("md_db_drift") or []
     if md_drift:
