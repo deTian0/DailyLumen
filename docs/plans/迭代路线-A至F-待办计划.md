@@ -62,10 +62,10 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 - [x] D3 提醒:每日到设定时间若当日复盘未提交,发送提醒(Windows 系统通知,可选 ClickUp 评论);提醒时间、开关走配置;提供 `remind` 命令便于计划任务调用,并给出 Windows 任务计划程序的配置说明。(`081f683`)
 - [x] D4 暗色模式与无障碍:`prefers-color-scheme` + 手动切换并持久化;对比度达 WCAG AA;键盘可达所有交互;尊重 `prefers-reduced-motion`;图表配色在暗色下可读。(`b8a4312`)
 - [x] D5 一键启动/安装:把 `start.bat` 改为基于 `uv run` 的跨平台脚本(保留 `start.bat` 兼容入口,新增 `start.sh`);首次运行自检(缺 `.env`、缺 db 时给出引导);文档补充安装步骤。(`3dc105c`)
-- [x] D6 导出:周报/月报导出可打印 HTML 与 PDF(优先用浏览器打印样式 + 无新增重依赖的方案;若需新增依赖须在 `pyproject` 的 optional extra 中声明)。
+- [x] D6 导出:周报/月报导出可打印 HTML 与 PDF(优先用浏览器打印样式 + 无新增重依赖的方案;若需新增依赖须在 `pyproject` 的 optional extra 中声明)。(`b25dabb`)
 
 ## 阶段 E:可观测性与性能
-- [ ] E1 结构化日志:统一日志格式(JSON 可选)、请求 ID 贯穿 API;ClickUp / DeepSeek / 微信读书 / KeepStrong 调用记录耗时与成败;日志不得包含 token 与复盘正文。
+- [x] E1 结构化日志:统一日志格式(JSON 可选)、请求 ID 贯穿 API;ClickUp / DeepSeek / 微信读书 / KeepStrong 调用记录耗时与成败;日志不得包含 token 与复盘正文。
 - [ ] E2 集成健壮性:所有外部调用统一超时预算、指数退避重试、熔断(连续失败暂停一段时间);`doctor` 展示各集成最近状态(扩展 `integrations/last_error.py`);补降级测试(外部不可用时主流程仍可用)。
 - [ ] E3 查询性能:为 `queries.py` / `analyze.py` 热点查询建基准(用合成的 2 年数据量),检查缺失索引与 N+1;优化后给出前后耗时对比并记录到 `docs/plans/`。
 - [ ] E4 缓存与前端预算:API 响应缓存加明确失效策略(写入后失效);CI 增加 bundle 体积预算检查(首屏 JS ≤ 260 KB,echarts 块单独预算);超限则 CI 失败。

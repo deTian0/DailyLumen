@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..config import BASE_DIR
+from ..logging_cfg import set_request_id
 from .auth import PING_PATH, extract_key, key_matches, requires_key
 from .health import build_health
 from .queries import QueryError
@@ -96,6 +97,7 @@ def create_app(
 
     @app.middleware("http")
     async def host_origin_guard(request: Request, call_next) -> Response:
+        req_id = set_request_id(request.headers.get("x-request-id"))
         host = _host_of(request.headers.get("host", ""))
         if host not in hosts:
             return _error(403, "bad_host", "不允许的 Host（仅限本机访问）")
@@ -119,6 +121,7 @@ def create_app(
                 resp.headers["WWW-Authenticate"] = "Bearer"
                 return resp
         resp = await call_next(request)
+        resp.headers.setdefault("X-Request-Id", req_id)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
