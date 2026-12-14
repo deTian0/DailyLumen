@@ -1,19 +1,43 @@
 @echo off
-rem DailyLumen Web ¿´°åÆô¶¯½Å±¾
-rem Ä¬ÈÏÖ»¶Á + 127.0.0.1£»Ğ´²Ù×÷Çë×ÔĞĞÔÚ×îºóÒ»ĞĞ¼Ó --enable-write
-rem ÓÃ·¨£ºstart.bat [¶Ë¿Ú]£¨Ä¬ÈÏ 8765£©
+chcp 65001 >nul
+rem DailyLumen Web çœ‹æ¿å¯åŠ¨è„šæœ¬
+rem é»˜è®¤åªè¯» + 127.0.0.1ï¼›æ”¯æŒé€ä¼ é¢å¤–å‚æ•°ï¼Œä¾‹å¦‚ï¼šstart.bat 8765 --enable-write
+rem ç”¨æ³•ï¼šstart.bat [ç«¯å£] [å…¶ä½™ serve å‚æ•°...]ï¼ˆé»˜è®¤ç«¯å£ 8765ï¼‰
 
 setlocal
-set PORT=%1
-if "%PORT%"=="" set PORT=8765
+cd /d "%~dp0"
 
-if not exist "local\.env" (
-  echo [!] È±ÉÙ local\.env£¬Î´ÅäÖÃ·ÃÎÊÃÜÔ¿£¬serve »á¾Ü¾øÆô¶¯¡£
-  echo     Éú³ÉÃÜÔ¿£º python -c "import secrets; print(secrets.token_urlsafe(32))"
+set PORT=8765
+if not "%~1"=="" (
+  set FIRST=%~1
+  if not "%FIRST:~0,1%"=="-" (
+    set PORT=%~1
+    shift
+  )
+)
+
+set EXTRA_ARGS=
+:collect_args
+if "%~1"=="" goto args_done
+set EXTRA_ARGS=%EXTRA_ARGS% %1
+shift
+goto collect_args
+:args_done
+
+where uv >nul 2>nul
+if errorlevel 1 (
+  echo [!] æœªæ‰¾åˆ° uv å‘½ä»¤ï¼Œè¯·å…ˆå®‰è£… uvï¼šhttps://docs.astral.sh/uv/
   pause
   exit /b 1
 )
 
-echo DailyLumen: http://127.0.0.1:%PORT%/ £¨Ö»¶ÁÄ£Ê½£¬Ctrl+C ÍË³ö£©
-uv run --extra web python -m review_tool serve --port %PORT%
+if not exist "local\.env" (
+  echo [!] ç¼ºå°‘ local\.envï¼Œæœªé…ç½®è®¿é—®å¯†é’¥ï¼Œserve ä¼šæ‹’ç»å¯åŠ¨ã€‚
+  echo     ç”Ÿæˆå¯†é’¥ï¼š python -c "import secrets; print(secrets.token_urlsafe(32))"
+  pause
+  exit /b 1
+)
+
+echo DailyLumen: http://127.0.0.1:%PORT%/ ï¼ˆCtrl+C é€€å‡ºï¼‰
+uv run --extra web python -m review_tool serve --port %PORT% %EXTRA_ARGS%
 endlocal

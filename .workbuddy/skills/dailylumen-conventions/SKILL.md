@@ -253,7 +253,7 @@ agent_created: true
 
 ## 5. 数据库规约
 
-- **SQLite `reviews.db` 是唯一数据源**；schema 走 `PRAGMA user_version` 幂等迁移（当前 **v11**）。
+- **SQLite `reviews.db` 是唯一数据源**；schema 走 `PRAGMA user_version` 幂等迁移（当前 **v12**）。
   v1.9.0 决断：`energy` / `mood` **保留**（不参与四维评分），不做破坏性删列。
   ⚠️ **v1.37.0：`commute_done` 已废弃**（通勤固定 2×2.4km/日，79 天填 18 天，
   那个 22.8% 只反映「懒得填」）。模板已删该行、周报月报不再渲染；

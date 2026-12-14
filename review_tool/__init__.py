@@ -13,7 +13,7 @@
     import-history / clickup / clickup-push / clickup-habit / clickup-task / clickup-pull / clickup-done / clickup-fillin /
     keepstrong / doctor / day-help / finalize / body / coach / habits / daily-pull /
     promise-draft / three-things-draft / improve-draft / nutrition / promises /
-    tutor / steward / fuse / sync-docs / recompute-scores / export / stats /
+    tutor / steward / fuse / sync-docs / recompute-scores / export / mirror / stats /
     chart / correlate / serve / version
 
 分层（依赖只能自上而下，由 tests/architecture/test_architecture.py 强制）:
@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import importlib
 
-__version__ = "1.108.0"
+__version__ = "1.109.0"
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     # config
