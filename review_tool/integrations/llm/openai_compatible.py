@@ -98,7 +98,8 @@ class OpenAICompatibleProvider:
             text = str(data["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as e:
             raise OpenAICompatibleError(f"响应缺少 choices.message.content: {e}") from e
-        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        usage_raw = data.get("usage")
+        usage = dict(usage_raw) if isinstance(usage_raw, dict) else {}
         return LLMResponse(
             text=text,
             provider=self.name,

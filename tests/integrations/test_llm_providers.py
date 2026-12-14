@@ -81,5 +81,65 @@ class TestOpenAICompatibleProvider(unittest.TestCase):
         self.assertEqual(ds.name, "deepseek")
 
 
+class TestFactoryAndWorkbuddy(unittest.TestCase):
+    def test_workbuddy_rejects_image_extract(self):
+        from review_tool.integrations.llm.factory import ProviderConfig, build_provider
+        from review_tool.integrations.llm.workbuddy import WorkbuddyProvider
+
+        wb = WorkbuddyProvider()
+        with self.assertRaises(RuntimeError):
+            wb.extract_from_images([], template=None, system="s")
+        self.assertEqual(wb.accept_structured({"sleep_h": 6}), {"sleep_h": 6})
+
+        p = build_provider(ProviderConfig(provider="workbuddy", confirm_payload=False))
+        self.assertEqual(getattr(p, "name", ""), "workbuddy")
+
+    def test_redact_and_preview_reject(self):
+        from review_tool.core.privacy_redact import default_redact_rules
+        from review_tool.integrations.llm.factory import (
+            PayloadRejected,
+            ProviderConfig,
+            build_provider,
+        )
+
+        holder: dict[str, str] = {}
+        cfg = ProviderConfig(
+            provider="stub",
+            redact_enabled=True,
+            confirm_payload=True,
+            redact_rules=default_redact_rules(terms=("张三",)),
+        )
+        p = build_provider(
+            cfg,
+            confirm_fn=lambda _preview: False,
+            last_payload_holder=holder,
+        )
+        with self.assertRaises(PayloadRejected):
+            p.complete(LLMRequest(messages=({
+                "role": "user",
+                "content": "张三的手机 13800138000",
+            },)))
+
+        p2 = build_provider(
+            cfg,
+            confirm_fn=lambda _preview: True,
+            last_payload_holder=holder,
+        )
+        resp = p2.complete(LLMRequest(messages=({
+            "role": "user",
+            "content": "张三的手机 13800138000",
+        },)))
+        self.assertIn("[REDACTED]", holder["text"])
+        self.assertIn("[PHONE]", holder["text"])
+        self.assertEqual(resp.provider, "stub")
+
+    def test_provider_switch(self):
+        from review_tool.integrations.llm.factory import ProviderConfig, build_provider
+
+        for name in ("workbuddy", "stub"):
+            p = build_provider(ProviderConfig(provider=name, confirm_payload=False))
+            self.assertEqual(getattr(p, "name", None), name)
+
+
 if __name__ == "__main__":
     unittest.main()
