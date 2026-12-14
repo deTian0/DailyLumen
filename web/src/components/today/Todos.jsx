@@ -58,9 +58,10 @@ function TaskDone({ t, writable, toast, onChanged }) {
   )
 }
 
-// 新建任务：输入即预览（Enter）→ 确认；默认落「日常事务」list
-export function NewTask({ writable, toast, onChanged }) {
+// 新建任务：支持选择目标 ClickUp 清单，输入即预览（Enter）→ 确认
+export function NewTask({ writable, toast, onChanged, groups }) {
   const [name, setName] = useState('')
+  const [listId, setListId] = useState('')
   const [plan, setPlan] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
@@ -73,7 +74,9 @@ export function NewTask({ writable, toast, onChanged }) {
     setBusy(true)
     setErr(null)
     try {
-      setPlan(await api.writePlanBody('task-create', { name: name.trim() }))
+      const body = { name: name.trim() }
+      if (listId) body.list_id = listId
+      setPlan(await api.writePlanBody('task-create', body))
     } catch (x) {
       setErr(x)
     } finally {
@@ -98,6 +101,20 @@ export function NewTask({ writable, toast, onChanged }) {
   return (
     <div className="new-task">
       <form onSubmit={preview} className="new-task-row">
+        {groups?.length > 1 && (
+          <select
+            aria-label="目标清单"
+            value={listId}
+            disabled={busy || !!plan}
+            onChange={(e) => setListId(e.target.value)}
+            style={{ maxWidth: 130 }}
+          >
+            <option value="">默认清单</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>{g.name}</option>
+            ))}
+          </select>
+        )}
         <label className="visually-hidden" htmlFor="new-task-name">新建任务名</label>
         <input id="new-task-name" value={name} maxLength={200} disabled={busy || !!plan}
           onChange={(e) => setName(e.target.value)} placeholder="＋ 新建任务，回车预览" />
@@ -118,7 +135,7 @@ export function NewTask({ writable, toast, onChanged }) {
   )
 }
 
-export function Task({ t, kind, writable, toast, onChanged, selectable, selected, onSelect }) {
+export function Task({ t, kind, writable, toast, onChanged, selectable, selected, selectDisabled, onSelect }) {
   const pill =
     kind === 'overdue'
       ? { text: `逾期 ${t.due?.slice(5) || ''}`, cls: 'pill-red' }
@@ -130,8 +147,8 @@ export function Task({ t, kind, writable, toast, onChanged, selectable, selected
   return (
     <li className={`task task-${kind}`}>
       {selectable ? (
-        <input type="checkbox" className="task-sel" checked={selected} onChange={onSelect}
-          aria-label={`加入批量完成：${t.name}`} />
+        <input type="checkbox" className="task-sel" checked={selected} disabled={selectDisabled && !selected}
+          onChange={onSelect} aria-label={`加入批量完成：${t.name}`} />
       ) : <span className="dot" aria-hidden="true" />}
       <div className="task-body">
         <div className="title">{t.name}</div>
@@ -226,30 +243,74 @@ function BatchBar({ selected, clear, toast, onChanged }) {
 export function TodoGroups({ lists, writable, toast, onChanged, query }) {
   const [sel, setSel] = useState({}) // id -> task
   const groups = groupTodos(lists)
+  const selCount = Object.keys(sel).length
+  const atLimit = selCount >= 20
   const toggle = (t) => setSel((s) => {
     const n = { ...s }
-    if (n[t.id]) delete n[t.id]
-    else if (Object.keys(n).length < 20) n[t.id] = t
+    if (n[t.id]) {
+      delete n[t.id]
+    } else if (Object.keys(n).length < 20) {
+      n[t.id] = t
+    } else {
+      toast?.('单次批量完成上限 20 条')
+    }
     return n
   })
+  const toggleGroup = (items) => setSel((s) => {
+    const n = { ...s }
+    const allIn = items.every(([t]) => n[t.id])
+    if (allIn) {
+      items.forEach(([t]) => { delete n[t.id] })
+    } else {
+      for (const [t] of items) {
+        if (Object.keys(n).length >= 20) break
+        n[t.id] = t
+      }
+    }
+    return n
+  })
+  const handleItemDone = (id) => {
+    setSel((s) => {
+      if (!s[id]) return s
+      const n = { ...s }
+      delete n[id]
+      return n
+    })
+    onChanged?.()
+  }
   const selected = Object.values(sel)
   return (
     <>
-      {groups.map((g) => (
-        // 搜索时全部展开，避免命中项藏在折叠组里
-        <details key={g.id} className={`task-group tg-${g.id}`} open={g.open || !!query}>
-          <summary>
-            <span className="tg-name">{g.label}</span>
-            <span className={`pill ${g.id === 'overdue' ? 'pill-red' : ''}`}>{g.items.length}</span>
-          </summary>
-          <ul className="task-list" aria-label={`${g.label}任务`}>
-            {g.items.map(([t, k]) => (
-              <Task key={t.id} t={t} kind={k} writable={writable} toast={toast} onChanged={onChanged}
-                selectable={writable} selected={!!sel[t.id]} onSelect={() => toggle(t)} />
-            ))}
-          </ul>
-        </details>
-      ))}
+      {groups.map((g) => {
+        const allIn = g.items.length > 0 && g.items.every(([t]) => sel[t.id])
+        return (
+          // 搜索时全部展开，避免命中项藏在折叠组里
+          <details key={g.id} className={`task-group tg-${g.id}`} open={g.open || !!query}>
+            <summary>
+              <span className="tg-name">{g.label}</span>
+              <span className={`pill ${g.id === 'overdue' ? 'pill-red' : ''}`}>{g.items.length}</span>
+              {writable && g.items.length > 1 && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={(e) => { e.preventDefault(); toggleGroup(g.items) }}
+                >
+                  {allIn ? '取消全选' : '全选'}
+                </button>
+              )}
+            </summary>
+            <ul className="task-list" aria-label={`${g.label}任务`}>
+              {g.items.map(([t, k]) => (
+                <Task key={t.id} t={t} kind={k} writable={writable} toast={toast}
+                  onChanged={() => handleItemDone(t.id)}
+                  selectable={writable} selected={!!sel[t.id]} selectDisabled={atLimit}
+                  onSelect={() => toggle(t)} />
+              ))}
+            </ul>
+          </details>
+        )
+      })}
       {writable && <BatchBar selected={selected} clear={() => setSel({})} toast={toast} onChanged={onChanged} />}
     </>
   )

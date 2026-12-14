@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errText, todayStr } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { WD, weekDays } from '../lib/todos'
@@ -22,6 +22,24 @@ export default function Today({ toast, health }) {
   const [refreshing, setRefreshing] = useState(false)
   const [override, setOverride] = useState(null)
   const [query, setQuery] = useState('')
+  const [listFilter, setListFilter] = useState('')
+  const [selectedWeekDay, setSelectedWeekDay] = useState('')
+  const searchRef = useRef(null)
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase()
+      if (e.key === '/' && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        e.preventDefault()
+        searchRef.current?.focus()
+      } else if (e.key === 'Escape' && document.activeElement === searchRef.current) {
+        setQuery('')
+        searchRef.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const today = useAsync(
     (signal) => api.today(undefined, { signal }),
     [],
@@ -66,9 +84,12 @@ export default function Today({ toast, health }) {
     if (!data) return null
     const q = query.trim().toLowerCase()
     const pick = (k) =>
-      data.groups.flatMap((g) => g[k]).filter((t) => !q || t.name.toLowerCase().includes(q))
+      data.groups
+        .filter((g) => !listFilter || g.name === listFilter)
+        .flatMap((g) => g[k])
+        .filter((t) => !q || t.name.toLowerCase().includes(q) || (t.list || '').toLowerCase().includes(q))
     return { overdue: pick('overdue'), in_progress: pick('in_progress'), open: pick('open'), done: pick('done') }
-  }, [data, query])
+  }, [data, query, listFilter])
 
   const ready = doctor.data?.result?.day_ready
   const light = ready ? LIGHT[ready.light] : null
@@ -146,8 +167,33 @@ export default function Today({ toast, health }) {
         <label className="search">
           <span aria-hidden="true">⌕</span>
           <span className="visually-hidden">搜索今日任务</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索今日任务" />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索今日任务（按 / 聚焦，Esc 清空）"
+          />
+          {query && (
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              aria-label="清空搜索"
+              onClick={() => setQuery('')}
+            >
+              ×
+            </button>
+          )}
         </label>
+        {listFilter && (
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            onClick={() => setListFilter('')}
+            title="取消清单筛选"
+          >
+            清单：{listFilter} ×
+          </button>
+        )}
         <button type="button" className="btn-ghost" onClick={refresh} disabled={refreshing} aria-busy={refreshing}>
           {refreshing ? '刷新中…' : '↻ 刷新今日'}
         </button>
@@ -175,7 +221,7 @@ export default function Today({ toast, health }) {
                 query={query} />
             )}
           </div>
-          <NewTask writable={writable} toast={toast} onChanged={afterWrite} />
+          <NewTask writable={writable} toast={toast} onChanged={afterWrite} groups={data?.groups} />
         </Card>
 
         <Card title="今日已办" meta="date_closed 归日 · 含次日早上回拨">
@@ -208,24 +254,64 @@ export default function Today({ toast, health }) {
       </div>
 
       <div className="row">
-        <Card title="本周节奏" meta="每日完成数（本地快照）">
+        <Card title="本周节奏" meta="每日完成数（点击某日展开明细）">
           {weekDone.error ? (
             <ErrorBox error={weekDone.error} onRetry={weekDone.reload} />
           ) : (
-            <ol className="week" aria-label="本周每日完成数">
-              {days.map((d, i) => {
-                const rec = weekDone.data?.days.find((x) => x.date === d)
-                const n = rec?.count ?? 0
-                const isToday = d === day
+            <>
+              <ol className="week" aria-label="本周每日完成数">
+                {days.map((d, i) => {
+                  const rec = weekDone.data?.days.find((x) => x.date === d)
+                  const n = rec?.count ?? 0
+                  const isToday = d === day
+                  const isFuture = d > day
+                  const active = selectedWeekDay === d
+                  return (
+                    <li
+                      key={d}
+                      className={`day ${isToday ? 'sel' : ''} ${isFuture ? 'future' : ''} ${active ? 'active' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        disabled={isFuture}
+                        aria-pressed={active}
+                        aria-label={`星期${WD[i]} ${d}，完成 ${n} 项${isToday ? '（今天）' : ''}`}
+                        onClick={() => setSelectedWeekDay(active ? '' : d)}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', padding: '4px 0', border: 'none', background: 'transparent' }}
+                      >
+                        <span className="wd">{WD[i]}</span>
+                        <span className="num">{isFuture ? '·' : n}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+              {selectedWeekDay && (() => {
+                const rec = weekDone.data?.days.find((x) => x.date === selectedWeekDay)
+                const items = rec?.items || []
                 return (
-                  <li key={d} className={`day ${isToday ? 'sel' : ''} ${d > day ? 'future' : ''}`}
-                    aria-label={`星期${WD[i]} ${d}，完成 ${n} 项${isToday ? '（今天）' : ''}`}>
-                    <span className="wd">{WD[i]}</span>
-                    <span className="num">{d > day ? '·' : n}</span>
-                  </li>
+                  <div className="hint" style={{ marginTop: 8 }}>
+                    <strong>{selectedWeekDay} 已完成（{items.length} 项）</strong>
+                    {items.length > 0 ? (
+                      <ul className="task-list" style={{ marginTop: 6 }}>
+                        {items.slice(0, 15).map((it, idx) => (
+                          <li key={`${it.task_id || idx}`} className="task task-done">
+                            <span className="dot" aria-hidden="true" />
+                            <div className="task-body">
+                              <div className="title">{it.name || it.subject}</div>
+                              {it.minutes ? <div className="sub">{it.minutes} min</div> : null}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="muted">当日快照暂无记录。</p>
+                    )}
+                  </div>
                 )
-              })}
-            </ol>
+              })()}
+            </>
           )}
           {weekDone.data && weekDone.data.total === 0 ? (
             <>
@@ -243,11 +329,26 @@ export default function Today({ toast, health }) {
                 renderPreview={PullPreview} />
             </>
           ) : (
-            <p className="hint">本周合计完成 {weekDone.data?.total ?? '—'} 项（来自已入库的 ClickUp 完成快照，今日数据以上方实时为准）。</p>
+            <>
+              <p className="hint">本周合计完成 {weekDone.data?.total ?? '—'} 项（来自已入库的 ClickUp 完成快照，今日数据以上方实时为准）。</p>
+              <details style={{ marginTop: 8 }}>
+                <summary className="muted" style={{ cursor: 'pointer', fontSize: 13 }}>更新完成快照（clickup-pull）</summary>
+                <div style={{ marginTop: 8 }}>
+                  <WriteFlow action="clickup-pull" body={{ days: 14 }} health={health} toast={toast}
+                    title="更新完成快照（clickup-pull）"
+                    name="更新完成快照"
+                    desc="拉近 14 天已完成任务并更新 clickup_done 快照（写前备份，写后回读）。"
+                    confirmLabel="确认写入快照"
+                    canConfirm={(p) => p.closed > 0}
+                    onDone={() => weekDone.reload()}
+                    renderPreview={PullPreview} />
+                </div>
+              </details>
+            </>
           )}
         </Card>
 
-        <Card title="今日负荷" meta="按清单：已办 / 待办">
+        <Card title="今日负荷" meta="点击清单可筛选上方任务">
           {data ? (
             <div className="bars">
               {data.groups.map((g) => {
@@ -255,15 +356,23 @@ export default function Today({ toast, health }) {
                 const todo = g.open.length + g.in_progress.length + g.overdue.length
                 const total = done + todo
                 const pct = total ? Math.round((done / total) * 100) : 0
+                const isSelected = listFilter === g.name
                 return (
-                  <div className="bar-row" key={g.id}>
+                  <button
+                    type="button"
+                    className={`bar-row ${isSelected ? 'active' : ''}`}
+                    key={g.id}
+                    onClick={() => setListFilter(isSelected ? '' : g.name)}
+                    aria-pressed={isSelected}
+                    style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', padding: '4px 0', color: 'inherit' }}
+                  >
                     <span className="name">{g.name}</span>
                     <div className="track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
                       aria-label={`${g.name} 完成 ${done}/${total}`}>
                       <div className="fill" style={{ width: `${pct}%` }} />
                     </div>
                     <span className="bar-n">{done}/{total}</span>
-                  </div>
+                  </button>
                 )
               })}
             </div>
