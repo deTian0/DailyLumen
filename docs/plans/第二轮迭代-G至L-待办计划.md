@@ -403,7 +403,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P2.4 `pipeline/llm_runlog.py` 改造**:记录 provider/模型/契约版本。前置:P2.3。 (`6ff100a`)
 
 ## B4. 截图通道(I1)
-- [ ] **P3.1 `pipeline/md_data_block.py`**。从 `vision_intake.py` 抽出"读/改/写 md 数据块 + 差异 + 备份 + 回读校验"为独立可测模块;`vision_intake` 行为不变(现有测试全绿)。前置:无。
+- [x] **P3.1 `pipeline/md_data_block.py`**。从 `vision_intake.py` 抽出"读/改/写 md 数据块 + 差异 + 备份 + 回读校验"为独立可测模块;`vision_intake` 行为不变(现有测试全绿)。前置:无。 (`d354f05`)
 - [ ] **P3.2 `pipeline/vision_classify.py`**(I1.2)。调用 provider 判定 `page_kind ∈ {mi_sleep_day, mi_sleep_week, mi_sleep_month, screen_day, screen_apps, diet, unknown}` + 置信度;周/月/unknown 直接 `reject`;测试用桩 provider 的合成返回。前置:P2.1、P0.2。
 - [ ] **P3.3 `pipeline/vision_preview.py`**(I1.4)。组合 classify→extract→parse→validate→冲突检测(对照已有 md 值与 `source_priority`),产出预览结构与 `preview_token`(进程内/临时文件,带过期时间);**不落库不写 md**。前置:P3.2、P0.3–P0.5。
 - [ ] **P3.4 改造 `pipeline/vision_intake.py`**(I1.5/I1.6)。接入模板/校验/预览;图片内容哈希去重;`--kind` 新值;`--show-payload`;多图 `later_wins` 保持并写 `conflicts`;`workbuddy` 模式接受结构化 JSON 输入(`--from-json`)走同一校验;`--write` 之前必须过 `reject` 闸门。前置:P3.1、P3.3、P2.3。
