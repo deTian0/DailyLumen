@@ -32,10 +32,16 @@ if errorlevel 1 (
 )
 
 if not exist "local\.env" (
-  echo [!] 缺少 local\.env，未配置访问密钥，serve 会拒绝启动。
-  echo     生成密钥： python -c "import secrets; print(secrets.token_urlsafe(32))"
+  echo [!] 缺少 local\.env（首次运行引导）：
+  echo     1. copy .env.example local\.env
+  echo     2. 生成访问密钥并填入 DAILYLUMEN_WEB_KEY：
+  echo        python -c "import secrets; print(secrets.token_urlsafe(32))"
   pause
   exit /b 1
+)
+
+if not exist "local\reviews.db" (
+  echo [!] 尚未检测到 local\reviews.db，可先运行：uv run python -m review_tool ingest
 )
 
 echo DailyLumen: http://127.0.0.1:%PORT%/ （Ctrl+C 退出）

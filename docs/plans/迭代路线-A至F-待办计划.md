@@ -60,8 +60,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 - [x] D1 PWA:`manifest` + Service Worker(静态资源缓存、离线时只读已缓存数据并显示离线提示、写操作排队重放需谨慎:首版仅提示"离线不可写");图标与主题色;Lighthouse PWA 项通过。(`ec793c5`)
 - [x] D2 快速录入:新增 API/CLI/Web 输入框,一句话("今天跑了5公里,睡了7小时")→ 解析为结构化字段,**先展示预览让用户确认再写入**;优先规则解析,可选 LLM 兜底;补解析样例测试(含歧义、缺字段)。(`9a49e56`)
 - [x] D3 提醒:每日到设定时间若当日复盘未提交,发送提醒(Windows 系统通知,可选 ClickUp 评论);提醒时间、开关走配置;提供 `remind` 命令便于计划任务调用,并给出 Windows 任务计划程序的配置说明。(`081f683`)
-- [x] D4 暗色模式与无障碍:`prefers-color-scheme` + 手动切换并持久化;对比度达 WCAG AA;键盘可达所有交互;尊重 `prefers-reduced-motion`;图表配色在暗色下可读。
-- [ ] D5 一键启动/安装:把 `start.bat` 改为基于 `uv run` 的跨平台脚本(保留 `start.bat` 兼容入口,新增 `start.sh`);首次运行自检(缺 `.env`、缺 db 时给出引导);文档补充安装步骤。
+- [x] D4 暗色模式与无障碍:`prefers-color-scheme` + 手动切换并持久化;对比度达 WCAG AA;键盘可达所有交互;尊重 `prefers-reduced-motion`;图表配色在暗色下可读。(`b8a4312`)
+- [x] D5 一键启动/安装:把 `start.bat` 改为基于 `uv run` 的跨平台脚本(保留 `start.bat` 兼容入口,新增 `start.sh`);首次运行自检(缺 `.env`、缺 db 时给出引导);文档补充安装步骤。
 - [ ] D6 导出:周报/月报导出可打印 HTML 与 PDF(优先用浏览器打印样式 + 无新增重依赖的方案;若需新增依赖须在 `pyproject` 的 optional extra 中声明)。
 
 ## 阶段 E:可观测性与性能
