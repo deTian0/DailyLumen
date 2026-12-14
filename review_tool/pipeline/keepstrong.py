@@ -181,213 +181,121 @@ def _parse_types(raw: str) -> set[str]:
     return parts or {"records", "body", "plan"}
 
 
+def _take_opt(argv: list[str], i: int, flag: str, err: str) -> tuple[str, int]:
+    a = argv[i]
+    if a.startswith(flag + "="):
+        return a.split("=", 1)[1], i
+    if i + 1 >= len(argv):
+        raise ValueError(err)
+    return argv[i + 1], i + 1
+
+
+def _validate_and_finish_opts(state: dict[str, Any]) -> dict[str, Any]:
+    mode = state["mode"]
+    if mode == "schedule" and (not state["sch_day"] or not state["sch_name"] or not state["sch_json"]):
+        raise ValueError("--schedule 需要 --day / --name / --actions-json")
+    if mode == "create_template" and (not state["sch_name"] or not state["sch_json"]):
+        raise ValueError("--create-template 需要 --name / --actions-json")
+    if mode == "replace_template_actions" and (not state["template_id"] or not state["sch_json"]):
+        raise ValueError("--replace-template-actions 需要 <templateId> 与 --actions-json")
+    if mode == "log_body" and not state["body_day"]:
+        state["body_day"] = datetime.date.today().strftime("%Y%m%d")
+
+    types = _parse_types(state.pop("types_raw"))
+    rs, re_ = state.pop("range_start"), state.pop("range_end")
+    date_one = state.pop("date_one")
+    if rs or re_:
+        if not (rs and re_):
+            raise ValueError("--range 需要起止两个日期")
+        start, end = to_day_str(rs), to_day_str(re_)
+    elif date_one:
+        start = end = to_day_str(date_one)
+    else:
+        start = end = datetime.date.today().strftime("%Y%m%d")
+    if start > end:
+        raise ValueError(f"起始日期不能晚于结束日期: {start} > {end}")
+    state["start"], state["end"], state["types"] = start, end, types
+    return state
+
+
+_SINGLE_VAL_OPTS: dict[str, tuple[str, str]] = {
+    "--name": ("sch_name", "--name 需要课名/模板名"),
+    "--actions-json": ("sch_json", "--actions-json 需要路径"),
+    "--unit": ("body_unit", "--unit 需要单位"),
+    "--date": ("date_one", "--date 需要跟一个日期"),
+    "--type": ("types_raw", "--type 需要跟 records,body,plan"),
+    "--out": ("out_dir", "--out 需要跟一个目录"),
+}
+
+_MODE_ARG1: dict[str, tuple[str, str, str]] = {
+    "--action-history": ("action_history", "action_history_id", "--action-history 需要 <actionId>"),
+    "--food-logs": ("food_logs", "food_day", "--food-logs 需要 <day>"),
+    "--food-search": ("food_search", "food_keyword", "--food-search 需要 <keyword>"),
+    "--replace-template-actions": ("replace_template_actions", "template_id", "--replace-template-actions 需要 <templateId>"),
+}
+
+
 def _parse(argv: list[str]) -> dict[str, Any]:
-    date_one = ""
-    range_start = range_end = ""
-    types_raw = "records,body,plan"
-    out_dir = INBOX_DIR
-    to_stdout = False
-    do_write = False
-    do_ingest = False
-    yes = False
-    mode = "read"
-    set_weight: list[str] = []
-    log_body: list[str] = []
-    sch_day = sch_name = sch_json = ""
-    body_day = ""
-    body_unit = "kg"
-    action_history_id = ""
-    food_day = ""
-    food_keyword = ""
-    template_id = ""
-    plan_id = ""
-    plan_cmd = ""
+    s: dict[str, Any] = {
+        "mode": "read", "date_one": "", "range_start": "", "range_end": "",
+        "types_raw": "records,body,plan", "out_dir": INBOX_DIR,
+        "to_stdout": False, "write": False, "ingest": False, "yes": False,
+        "set_weight": [], "log_body": [], "body_day": "", "body_unit": "kg",
+        "sch_day": "", "sch_name": "", "sch_json": "",
+        "action_history_id": "", "food_day": "", "food_keyword": "",
+        "template_id": "", "plan_id": "", "plan_cmd": "",
+    }
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--stdout",):
-            to_stdout = True
-        elif a in ("--write",):
-            do_write = True
-        elif a in ("--ingest",):
-            do_ingest = True
+        flag = a.split("=", 1)[0]
+        if a == "--stdout":
+            s["to_stdout"] = True
+        elif a == "--write":
+            s["write"] = True
+        elif a == "--ingest":
+            s["ingest"] = True
         elif a in ("--yes", "-y"):
-            yes = True
-        elif a == "--set-weight":
+            s["yes"] = True
+        elif a in ("--schedule", "--templates", "--create-template"):
+            s["mode"] = a[2:].replace("-", "_")
+        elif a in ("--set-weight", "--log-body", "--plan-command"):
             if i + 2 >= len(argv):
-                raise ValueError("--set-weight 需要 <actionId> <kg|''>")
-            mode = "set_weight"
-            set_weight = [argv[i + 1], argv[i + 2]]
+                msgs = {"--set-weight": "<actionId> <kg|''>", "--log-body": "<metric> <value>", "--plan-command": "<planId> <command>"}
+                raise ValueError(f"{a} 需要 {msgs[a]}")
+            s["mode"] = a[2:].replace("-", "_")
+            if a == "--plan-command":
+                s["plan_id"], s["plan_cmd"] = argv[i + 1], argv[i + 2]
+            else:
+                s[s["mode"]] = [argv[i + 1], argv[i + 2]]
             i += 2
-        elif a == "--log-body":
-            if i + 2 >= len(argv):
-                raise ValueError("--log-body 需要 <metric> <value>")
-            mode = "log_body"
-            log_body = [argv[i + 1], argv[i + 2]]
-            i += 2
-        elif a == "--schedule":
-            mode = "schedule"
-        elif a == "--action-history":
+        elif a in _MODE_ARG1:
+            mode_name, field, err = _MODE_ARG1[a]
             if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
-                raise ValueError("--action-history 需要 <actionId>")
-            mode = "action_history"
-            action_history_id = argv[i + 1]
-            i += 1
-        elif a == "--templates":
-            mode = "templates"
-        elif a == "--food-logs":
-            if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
-                raise ValueError("--food-logs 需要 <day>")
-            mode = "food_logs"
-            food_day = argv[i + 1]
-            i += 1
-        elif a == "--food-search":
-            if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
-                raise ValueError("--food-search 需要 <keyword>")
-            mode = "food_search"
-            food_keyword = argv[i + 1]
-            i += 1
-        elif a == "--create-template":
-            mode = "create_template"
-        elif a == "--replace-template-actions":
-            if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
-                raise ValueError("--replace-template-actions 需要 <templateId>")
-            mode = "replace_template_actions"
-            template_id = argv[i + 1]
-            i += 1
-        elif a == "--plan-command":
-            if i + 2 >= len(argv):
-                raise ValueError("--plan-command 需要 <planId> <command>")
-            mode = "plan_command"
-            plan_id, plan_cmd = argv[i + 1], argv[i + 2]
-            i += 2
-        elif a == "--name" or a.startswith("--name="):
-            if a.startswith("--name="):
-                sch_name = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--name 需要课名/模板名")
-                sch_name = argv[i]
-        elif a == "--actions-json" or a.startswith("--actions-json="):
-            if a.startswith("--actions-json="):
-                sch_json = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--actions-json 需要路径")
-                sch_json = argv[i]
-        elif a == "--unit" or a.startswith("--unit="):
-            if a.startswith("--unit="):
-                body_unit = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--unit 需要单位")
-                body_unit = argv[i]
-        elif a == "--day" or a.startswith("--day="):
-            if a.startswith("--day="):
-                raw_day = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--day 需要日期")
-                raw_day = argv[i]
-            if mode in ("schedule", "create_template"):
-                sch_day = raw_day
-            else:
-                body_day = raw_day
-        elif a == "--date" or a.startswith("--date="):
-            if a.startswith("--date="):
-                date_one = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--date 需要跟一个日期")
-                date_one = argv[i]
-        elif a == "--range" or a.startswith("--range="):
+                raise ValueError(err)
+            s["mode"], s[field], i = mode_name, argv[i + 1], i + 1
+        elif flag in _SINGLE_VAL_OPTS:
+            field, err = _SINGLE_VAL_OPTS[flag]
+            s[field], i = _take_opt(argv, i, flag, err)
+        elif flag == "--day":
+            raw_day, i = _take_opt(argv, i, "--day", "--day 需要日期")
+            s["sch_day" if s["mode"] in ("schedule", "create_template") else "body_day"] = raw_day
+        elif flag == "--range":
             if a.startswith("--range="):
                 bits = a.split("=", 1)[1].split(",")
                 if len(bits) != 2:
                     raise ValueError("--range 需要 START,END 或 --range START END")
-                range_start, range_end = bits[0].strip(), bits[1].strip()
+                s["range_start"], s["range_end"] = bits[0].strip(), bits[1].strip()
             else:
                 if i + 2 >= len(argv):
                     raise ValueError("--range 需要 START END 两个日期")
-                range_start, range_end = argv[i + 1], argv[i + 2]
-                i += 2
-        elif a == "--type" or a.startswith("--type="):
-            if a.startswith("--type="):
-                types_raw = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--type 需要跟 records,body,plan")
-                types_raw = argv[i]
-        elif a == "--out" or a.startswith("--out="):
-            if a.startswith("--out="):
-                out_dir = a.split("=", 1)[1]
-            else:
-                i += 1
-                if i >= len(argv):
-                    raise ValueError("--out 需要跟一个目录")
-                out_dir = argv[i]
+                s["range_start"], s["range_end"], i = argv[i + 1], argv[i + 2], i + 2
         elif a.startswith("-"):
             raise ValueError(f"未知参数: {a}")
         else:
             raise ValueError(f"多余的参数: {a}")
         i += 1
-
-    if mode == "schedule":
-        if not sch_day or not sch_name or not sch_json:
-            raise ValueError("--schedule 需要 --day / --name / --actions-json")
-    if mode == "create_template":
-        if not sch_name or not sch_json:
-            raise ValueError("--create-template 需要 --name / --actions-json")
-    if mode == "replace_template_actions":
-        if not template_id or not sch_json:
-            raise ValueError(
-                "--replace-template-actions 需要 <templateId> 与 --actions-json"
-            )
-    if mode == "log_body" and not body_day:
-        body_day = datetime.date.today().strftime("%Y%m%d")
-
-    types = _parse_types(types_raw)
-    if range_start or range_end:
-        if not (range_start and range_end):
-            raise ValueError("--range 需要起止两个日期")
-        start, end = to_day_str(range_start), to_day_str(range_end)
-    elif date_one:
-        start = end = to_day_str(date_one)
-    else:
-        today = datetime.date.today().strftime("%Y%m%d")
-        start = end = today
-    if start > end:
-        raise ValueError(f"起始日期不能晚于结束日期: {start} > {end}")
-    return {
-        "mode": mode,
-        "start": start,
-        "end": end,
-        "types": types,
-        "out_dir": out_dir,
-        "to_stdout": to_stdout,
-        "write": do_write,
-        "ingest": do_ingest,
-        "yes": yes,
-        "set_weight": set_weight,
-        "log_body": log_body,
-        "body_day": body_day,
-        "body_unit": body_unit,
-        "sch_day": sch_day,
-        "sch_name": sch_name,
-        "sch_json": sch_json,
-        "action_history_id": action_history_id,
-        "food_day": food_day,
-        "food_keyword": food_keyword,
-        "template_id": template_id,
-        "plan_id": plan_id,
-        "plan_cmd": plan_cmd,
-    }
+    return _validate_and_finish_opts(s)
 
 
 def _load_actions_json(path: str) -> tuple[list | None, int]:
@@ -430,128 +338,45 @@ def _write_fail(e: Exception) -> int:
     return 1
 
 
+def _confirm_write(label: str, preview: dict[str, Any], yes: bool, call: Callable[[], tuple[Any, str]]) -> int:
+    print(format_write_preview(label, preview))
+    if not yes:
+        return 0
+    try:
+        resp, key = call()
+    except KeepStrongError as e:
+        return _write_fail(e)
+    return _write_ok(resp, key)
+
+
 def _run_outbound(opts: dict[str, Any], client: Client) -> int:
     """M19/I4 写回：无 --yes 只预览、零网络写；有 --yes 才 POST。"""
-    mode = opts["mode"]
-    yes = bool(opts["yes"])
-
+    mode, yes = opts["mode"], bool(opts["yes"])
     if mode == "set_weight":
         action_id, raw_w = opts["set_weight"]
-        weight: str | None
-        if raw_w in ("", "''", '""'):
-            weight = None  # → 空串
-        else:
-            weight = raw_w
-        preview = {
-            "actionId": action_id,
-            "weight": "" if weight is None else weight,
-            "note": "空串=沿用历史自动重量",
-        }
-        print(format_write_preview("设下次重量", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.set_action_weight(
-                action_id, weight, user_confirmed=True
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
+        weight = None if raw_w in ("", "''", '""') else raw_w
+        preview = {"actionId": action_id, "weight": "" if weight is None else weight, "note": "空串=沿用历史自动重量"}
+        return _confirm_write("设下次重量", preview, yes, lambda: client.set_action_weight(action_id, weight, user_confirmed=True))
     if mode == "log_body":
         metric, value = opts["log_body"]
-        preview = {
-            "metric": metric,
-            "value": value,
-            "unit": opts["body_unit"],
-            "dayStr": to_day_str(opts["body_day"]),
-        }
-        print(format_write_preview("记体征", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.log_body_metric(
-                metric,
-                value,
-                unit=opts["body_unit"],
-                day_str=opts["body_day"],
-                user_confirmed=True,
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
-    if mode == "schedule":
-        actions, rc = _load_actions_json(opts["sch_json"])
-        if actions is None:
-            return rc
-        preview = {
-            "dayStr": to_day_str(opts["sch_day"]),
-            "name": opts["sch_name"],
-            "actions": actions,
-        }
-        print(format_write_preview("排课", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.schedule_workout(
-                opts["sch_day"],
-                opts["sch_name"],
-                actions,
-                user_confirmed=True,
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
-    if mode == "create_template":
-        actions, rc = _load_actions_json(opts["sch_json"])
-        if actions is None:
-            return rc
-        preview = {"name": opts["sch_name"], "actions": actions}
-        print(format_write_preview("创建模板", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.create_template(
-                opts["sch_name"], actions, user_confirmed=True
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
-    if mode == "replace_template_actions":
-        actions, rc = _load_actions_json(opts["sch_json"])
-        if actions is None:
-            return rc
-        preview = {"templateId": opts["template_id"], "actions": actions}
-        print(format_write_preview("替换模板动作", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.replace_template_actions(
-                opts["template_id"], actions, user_confirmed=True
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
+        preview = {"metric": metric, "value": value, "unit": opts["body_unit"], "dayStr": to_day_str(opts["body_day"])}
+        return _confirm_write(
+            "记体征", preview, yes,
+            lambda: client.log_body_metric(metric, value, unit=opts["body_unit"], day_str=opts["body_day"], user_confirmed=True),
+        )
     if mode == "plan_command":
-        preview = {
-            "runningPlanId": opts["plan_id"],
-            "command": opts["plan_cmd"],
-        }
-        print(format_write_preview("计划命令", preview))
-        if not yes:
-            return 0
-        try:
-            resp, key = client.running_plan_command(
-                opts["plan_id"], opts["plan_cmd"], user_confirmed=True
-            )
-        except KeepStrongError as e:
-            return _write_fail(e)
-        return _write_ok(resp, key)
-
+        preview = {"runningPlanId": opts["plan_id"], "command": opts["plan_cmd"]}
+        return _confirm_write("计划命令", preview, yes, lambda: client.running_plan_command(opts["plan_id"], opts["plan_cmd"], user_confirmed=True))
+    if mode in ("schedule", "create_template", "replace_template_actions"):
+        actions, rc = _load_actions_json(opts["sch_json"])
+        if actions is None:
+            return rc
+        if mode == "schedule":
+            preview = {"dayStr": to_day_str(opts["sch_day"]), "name": opts["sch_name"], "actions": actions}
+            return _confirm_write("排课", preview, yes, lambda: client.schedule_workout(opts["sch_day"], opts["sch_name"], actions, user_confirmed=True))
+        if mode == "create_template":
+            return _confirm_write("创建模板", {"name": opts["sch_name"], "actions": actions}, yes, lambda: client.create_template(opts["sch_name"], actions, user_confirmed=True))
+        return _confirm_write("替换模板动作", {"templateId": opts["template_id"], "actions": actions}, yes, lambda: client.replace_template_actions(opts["template_id"], actions, user_confirmed=True))
     raise KeepStrongError(f"未知写模式: {mode}")
 
 
@@ -632,6 +457,73 @@ def _run_extra_read(opts: dict[str, Any], client: Client) -> int:
     return 0
 
 
+def _log_ks_collect_error(e: KeepStrongError) -> int:
+    if isinstance(e, ApiKeyExpired):
+        kind, code, prefix = "ApiKeyExpired", 401, "认证失败"
+    elif isinstance(e, SkillUpdateRequired):
+        kind, code, prefix = "SkillUpdateRequired", 426, "技能过期"
+    elif isinstance(e, RateLimited):
+        kind, code, prefix = "RateLimited", 429, "限流"
+    else:
+        kind, code, prefix = type(e).__name__, None, "取数失败"
+    record_integration_error("keepstrong", command="keepstrong", error_kind=kind, error_summary=str(e)[:200], http_code=code)
+    print(f"{prefix}: {e}", file=sys.stderr)
+    print(f"离线兜底: {OFFLINE_FALLBACK_HINT}", file=sys.stderr)
+    return 1
+
+
+def _sync_review_md(opts: dict[str, Any], bundle: dict[str, Any], label: str) -> int:
+    from .keepstrong_sync import review_md_path, write_sync
+
+    if opts["start"] != opts["end"]:
+        print("同步到复盘 md 仅支持单日（--date）；跨天请逐日执行。", file=sys.stderr)
+        return 2
+    md_path = review_md_path(label)
+    if not os.path.isfile(md_path):
+        print(f"找不到复盘 md：{md_path}", file=sys.stderr)
+        return 2
+    day_records = [
+        r for r in (bundle.get("records") or [])
+        if str(r.get("dayStr") or r.get("date") or "").replace("-", "") == opts["start"]
+    ]
+    try:
+        summary = write_sync(
+            md_path, records=day_records, body_logs=bundle.get("body_logs") or [],
+            body_profile=bundle.get("body_profile"), day_str=opts["start"],
+            training_day=bool(day_records), dry_run=not opts["write"],
+        )
+    except OSError as e:
+        print(f"写 md 失败: {e}", file=sys.stderr)
+        return 1
+    mode = "已写入" if opts["write"] and summary.get("changed") else ("dry-run" if not opts["write"] else "无变更")
+    td_label = summary.get("training_day")
+    td_s = "是" if td_label is True else ("否" if td_label is False else "未写")
+    print(
+        f"同步复盘 md（{mode}）: {md_path}；训练块={'是' if summary.get('training_written') else '否'}；"
+        f"训练日={td_s}；体重={summary.get('weight_kg')}"
+    )
+    n_raw = len(bundle.get("records") or [])
+    if opts["write"] and not summary.get("training_written"):
+        if n_raw == 0 and not day_records:
+            print("⚠️ 当日无 status=completed 训练记录：未写入「附录 · 训练明细」（合法空结果；训练日已按「否」处理，勿当成写入成功）。", file=sys.stderr)
+        elif n_raw and not day_records:
+            print(f"⚠️ 拉到 {n_raw} 条记录但无一匹配当日 {opts['start']}：未写入训练明细（检查 dayStr/date 归日）。", file=sys.stderr)
+    if opts["ingest"]:
+        if not opts["write"]:
+            print("--ingest 需要同时加 --write（禁止只进库不落 md / G1）。", file=sys.stderr)
+            return 2
+        from ..storage.db import init_db
+        from .ingest import ingest_path
+
+        conn = init_db()
+        try:
+            ingest_path(conn, os.path.abspath(md_path))
+        finally:
+            conn.close()
+        print(f"已 ingest: {md_path}")
+    return 0
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -646,184 +538,51 @@ def main(
         print(f"用法: python -m review_tool {USAGE}")
         print(f"「{PRODUCT_CN}」读素材 / 落 md / 受控写回（写回须 --yes）。")
         return 0
-
     try:
         require_enabled("keepstrong")
+        opts = _parse(argv)
+        key = load_api_key(env=env)
     except IntegrationDisabled as e:
         print(str(e), file=sys.stderr)
         return 2
-
-    try:
-        opts = _parse(argv)
     except ValueError as e:
         print(f"参数错误: {e}", file=sys.stderr)
         print(f"用法: python -m review_tool {USAGE}", file=sys.stderr)
         return 2
-
-    try:
-        # 测试可传 env={}；若同时希望绕过本机 .env，应 mock SETTINGS
-        key = load_api_key(env=env)
     except CredError as e:
         print(f"凭据错误: {e}", file=sys.stderr)
         return 2
 
     client = Client(key, urlopen=urlopen, sleep=sleep)
-
     if opts["mode"] in _WRITE_MODES:
         return _run_outbound(opts, client)
     if opts["mode"] in _EXTRA_READ_MODES:
         return _run_extra_read(opts, client)
     try:
-        bundle = collect(
-            opts["start"], opts["end"], types=opts["types"], client=client
-        )
-    except ApiKeyExpired as e:
-        record_integration_error(
-            "keepstrong", command="keepstrong", error_kind="ApiKeyExpired",
-            error_summary=str(e)[:200], http_code=401,
-        )
-        print(f"认证失败: {e}", file=sys.stderr)
-        print(f"离线兜底: {OFFLINE_FALLBACK_HINT}", file=sys.stderr)
-        return 1
-    except SkillUpdateRequired as e:
-        record_integration_error(
-            "keepstrong", command="keepstrong", error_kind="SkillUpdateRequired",
-            error_summary=str(e)[:200], http_code=426,
-        )
-        print(f"技能过期: {e}", file=sys.stderr)
-        print(f"离线兜底: {OFFLINE_FALLBACK_HINT}", file=sys.stderr)
-        return 1
-    except RateLimited as e:
-        record_integration_error(
-            "keepstrong", command="keepstrong", error_kind="RateLimited",
-            error_summary=str(e)[:200], http_code=429,
-        )
-        print(f"限流: {e}", file=sys.stderr)
-        print(f"离线兜底: {OFFLINE_FALLBACK_HINT}", file=sys.stderr)
-        return 1
+        bundle = collect(opts["start"], opts["end"], types=opts["types"], client=client)
     except KeepStrongError as e:
-        record_integration_error(
-            "keepstrong", command="keepstrong", error_kind=type(e).__name__,
-            error_summary=str(e)[:200],
-        )
-        print(f"取数失败: {e}", file=sys.stderr)
-        print(f"离线兜底: {OFFLINE_FALLBACK_HINT}", file=sys.stderr)
-        return 1
+        return _log_ks_collect_error(e)
 
     stamp = now() if callable(now) else datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    # 单日文件名用 start；跨天则用 start_end
-    if opts["start"] == opts["end"]:
-        label = day_str_to_iso(opts["start"])
-    else:
-        label = f"{day_str_to_iso(opts['start'])}_{day_str_to_iso(opts['end'])}"
-    text = render_material(
-        bundle,
-        label_day=label,
-        generated_at=stamp,
-        types=opts["types"],
-    )
-
-    # 素材不得含密钥
+    label = day_str_to_iso(opts["start"]) if opts["start"] == opts["end"] else f"{day_str_to_iso(opts['start'])}_{day_str_to_iso(opts['end'])}"
+    text = render_material(bundle, label_day=label, generated_at=stamp, types=opts["types"])
     if key and key in text:
         print("内部错误：素材内容含 API Key，已拒绝写出。", file=sys.stderr)
         return 1
-
-    # M18：同步进当日复盘 md（默认 dry-run；--write 才落盘）
     if opts["write"] or opts["ingest"]:
-        from .keepstrong_sync import review_md_path, write_sync
-
-        if opts["start"] != opts["end"]:
-            print(
-                "同步到复盘 md 仅支持单日（--date）；跨天请逐日执行。",
-                file=sys.stderr,
-            )
-            return 2
-        md_path = review_md_path(label)
-        if not os.path.isfile(md_path):
-            print(f"找不到复盘 md：{md_path}", file=sys.stderr)
-            return 2
-        day_records = [
-            r for r in (bundle.get("records") or [])
-            if str(r.get("dayStr") or r.get("date") or "").replace("-", "")
-            == opts["start"]
-        ]
-        # 成功拉到（含空）：显式写训练日 是/否；API 失败不会走到这里（见上方 except）
-        training_day = bool(day_records)
-        try:
-            summary = write_sync(
-                md_path,
-                records=day_records,
-                body_logs=bundle.get("body_logs") or [],
-                body_profile=bundle.get("body_profile"),
-                day_str=opts["start"],
-                training_day=training_day,
-                dry_run=not opts["write"],
-            )
-        except OSError as e:
-            print(f"写 md 失败: {e}", file=sys.stderr)
-            return 1
-        mode = "已写入" if opts["write"] and summary.get("changed") else (
-            "dry-run" if not opts["write"] else "无变更"
-        )
-        td_label = summary.get("training_day")
-        td_s = (
-            "是" if td_label is True
-            else ("否" if td_label is False else "未写")
-        )
-        print(
-            f"同步复盘 md（{mode}）: {md_path}；"
-            f"训练块={'是' if summary.get('training_written') else '否'}；"
-            f"训练日={td_s}；"
-            f"体重={summary.get('weight_kg')}"
-        )
-        # M40：空 completed 不静默假装「训练明细已写入」
-        n_raw = len(bundle.get("records") or [])
-        if opts["write"] and not summary.get("training_written"):
-            if n_raw == 0 and not day_records:
-                print(
-                    "⚠️ 当日无 status=completed 训练记录：未写入「附录 · 训练明细」"
-                    "（合法空结果；训练日已按「否」处理，勿当成写入成功）。",
-                    file=sys.stderr,
-                )
-            elif n_raw and not day_records:
-                print(
-                    f"⚠️ 拉到 {n_raw} 条记录但无一匹配当日 {opts['start']}："
-                    "未写入训练明细（检查 dayStr/date 归日）。",
-                    file=sys.stderr,
-                )
-        if opts["ingest"]:
-            if not opts["write"]:
-                print(
-                    "--ingest 需要同时加 --write（禁止只进库不落 md / G1）。",
-                    file=sys.stderr,
-                )
-                return 2
-            from ..storage.db import init_db
-            from .ingest import ingest_path
-
-            conn = init_db()
-            try:
-                ingest_path(conn, os.path.abspath(md_path))
-            finally:
-                conn.close()
-            print(f"已 ingest: {md_path}")
-
+        rc = _sync_review_md(opts, bundle, label)
+        if rc != 0:
+            return rc
     if opts["to_stdout"]:
         print(text)
         return 0
-
-    # 未要求 stdout / 仅 sync 时仍落收件箱素材（方便对照）；纯 --write 也产一份
     out_dir = opts["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
     out = os.path.join(out_dir, f"{INBOX_PREFIX}-{label}.md")
     with open(out, "wb") as f:
         f.write(text.replace("\r\n", "\n").encode("utf-8"))
-    n_rec = len(bundle.get("records") or [])
     print(f"已生成: {out}")
-    print(
-        f"训练记录 {n_rec} 条；这是**素材**，不是复盘成品 —— "
-        f"来源「{PRODUCT_CN}」，按 skill daily-review-intake / M18 再落 md。"
-    )
+    print(f"训练记录 {len(bundle.get('records') or [])} 条；这是**素材**，不是复盘成品 —— 来源「{PRODUCT_CN}」，按 skill daily-review-intake / M18 再落 md。")
     return 0
 
 
