@@ -145,4 +145,10 @@ describe('样式变量完整性', () => {
       expect(text, `${file} 含 rgba`).not.toMatch(/rgba?\(/)
     }
   })
+
+  it('D4 无障碍与动效规范：含 skip-link、focus-visible 与 prefers-reduced-motion', () => {
+    expect(css).toContain('.skip-link')
+    expect(css).toContain(':focus-visible')
+    expect(css).toContain('prefers-reduced-motion: reduce')
+  })
 })
