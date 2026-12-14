@@ -67,7 +67,7 @@ jobs:
           python -m review_tool fuse || true
 
   coverage:
-    name: 覆盖率（仅 3.13，门槛 ≥78%）
+    name: 覆盖率（仅 3.13，门槛 ≥82%）
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -88,10 +88,10 @@ jobs:
       - name: 安装依赖与 coverage
         run: |
           pip install -e ".[web]" "httpx==0.28.1" pytest coverage
-      - name: 统计覆盖率并校验门槛（≥78%）
+      - name: 统计覆盖率并校验门槛（≥82%）
         run: |
           coverage run -m pytest -q
-          coverage report -m --omit="tests/*" --fail-under=78 | tee coverage.txt
+          coverage report -m --omit="tests/*" --fail-under=82 | tee coverage.txt
           {
             echo "### 覆盖率"
             echo '```'

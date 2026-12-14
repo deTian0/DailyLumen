@@ -27,8 +27,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
   - 验收:`mypy` 在上述范围 0 错误;CI 新增步骤通过。
 - [x] A2 补齐缺失的返回值标注(约 82 个函数);启用 ruff `ANN` 规则中的 `ANN201/ANN202`(公共/私有函数返回值),存量用一次性修复,新增违规 CI 失败。(`178aaaa`)
 - [x] A3 前端接入 ESLint + Prettier(`web/`),配置 React/Hooks 规则;修复存量告警(可分批,禁止大范围改动业务逻辑);CI `web` job 加 `npm run lint`。(`e2a230a`)
-- [x] A4 测试质量抽查:对 `reports/` 与 `pipeline/` 中覆盖率 <70% 的模块列清单,补针对性断言(重点是边界、空数据、跨年周);用 `mutmut` 或手工变异抽样 3 个核心函数(评分、streak、promises),验证测试能抓到变异,输出报告到 `docs/plans/`。
-- [ ] A5 覆盖率门槛上调到 82%(先补测试,再改 CI 的 `--fail-under`);此后每个阶段结束若覆盖率升高则同步上调。
+- [x] A4 测试质量抽查:对 `reports/` 与 `pipeline/` 中覆盖率 <70% 的模块列清单,补针对性断言(重点是边界、空数据、跨年周);用 `mutmut` 或手工变异抽样 3 个核心函数(评分、streak、promises),验证测试能抓到变异,输出报告到 `docs/plans/`。(`adfec3e`)
+- [x] A5 覆盖率门槛上调到 82%(先补测试,再改 CI 的 `--fail-under`);此后每个阶段结束若覆盖率升高则同步上调。
 - [ ] A6 拆分大文件(行为不变,靠现有测试守护,保持对外导入路径兼容):
   - [ ] A6.1 `reports/analyze.py`(尤其 `render_week_md`)按 section 拆分
   - [ ] A6.2 `config.py` 按领域拆分子模块
