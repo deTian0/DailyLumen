@@ -2,6 +2,7 @@
 // 只在 serve --enable-write 时可用；只读启动 / 门禁不满足时整卡折叠成一行说明（W12）。
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { invalidateAsyncCache } from '../lib/useAsync'
 import { CopyButton, ErrorBox } from './Common'
 
 export const READONLY_NOTE = '看板以只读启动；如需写入请用 serve --enable-write 重启。'
@@ -94,6 +95,8 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
     }
     setPlan(null)
     setRes(r)
+    // E4：任何确认写入后立即失效前端响应缓存，保证下次视图读取最新数据
+    invalidateAsyncCache()
     toast?.('已写入，回读校验通过')
     onDone?.(r)
   })

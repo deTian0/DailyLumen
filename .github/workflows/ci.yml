@@ -149,6 +149,21 @@ jobs:
         run: npm test
       - name: 校验生产构建
         run: npm run build
+      - name: 前端 Bundle 体积预算检查（E4）
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = "dist/assets";
+            const files = fs.readdirSync(dir);
+            const idx = files.find(f => /^index-.*\.js$/.test(f));
+            const ec = files.find(f => /^echarts-.*\.js$/.test(f));
+            if (!idx || !ec) { console.error("缺少 index 或 echarts bundle:", files); process.exit(1); }
+            const idxKB = fs.statSync(path.join(dir, idx)).size / 1024;
+            const ecKB = fs.statSync(path.join(dir, ec)).size / 1024;
+            console.log(`index=${idxKB.toFixed(1)} KB (budget<=260 KB), echarts=${ecKB.toFixed(1)} KB (budget<=560 KB)`);
+            if (idxKB > 260) { console.error("index bundle 超出 260 KB 预算"); process.exit(1); }
+            if (ecKB > 560) { console.error("echarts bundle 超出 560 KB 预算"); process.exit(1); }
+          '
 
   audit:
     name: 依赖安全审计
