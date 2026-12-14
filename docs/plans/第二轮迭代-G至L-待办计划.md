@@ -407,7 +407,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P3.2 `pipeline/vision_classify.py`**(I1.2)。调用 provider 判定 `page_kind ∈ {mi_sleep_day, mi_sleep_week, mi_sleep_month, screen_day, screen_apps, diet, unknown}` + 置信度;周/月/unknown 直接 `reject`;测试用桩 provider 的合成返回。前置:P2.1、P0.2。 (`7530aa1`)
 - [x] **P3.3 `pipeline/vision_preview.py`**(I1.4)。组合 classify→extract→parse→validate→冲突检测(对照已有 md 值与 `source_priority`),产出预览结构与 `preview_token`(进程内/临时文件,带过期时间);**不落库不写 md**。前置:P3.2、P0.3–P0.5。 (`51d62ee`)
 - [x] **P3.4 改造 `pipeline/vision_intake.py`**(I1.5/I1.6)。接入模板/校验/预览;图片内容哈希去重;`--kind` 新值;`--show-payload`;多图 `later_wins` 保持并写 `conflicts`;`workbuddy` 模式接受结构化 JSON 输入(`--from-json`)走同一校验;`--write` 之前必须过 `reject` 闸门。前置:P3.1、P3.3、P2.3。 (`e91aa00`)
-- [ ] **P3.5 API:`routes_intake.py` + `writes/vision.py` 改造**。`/api/intake/preview`、`/api/intake/confirm`(服务端重校验、令牌一次性);pydantic 模型只放 api 层;测试:`reject` 无法确认、令牌过期/重复使用、冲突默认不覆盖。前置:P3.3。
+- [x] **P3.5 API:`routes_intake.py` + `writes/vision.py` 改造**。`/api/intake/preview`、`/api/intake/confirm`(服务端重校验、令牌一次性);pydantic 模型只放 api 层;测试:`reject` 无法确认、令牌过期/重复使用、冲突默认不覆盖。前置:P3.3。 (`7d457a5`)
 - [ ] **P3.6 Web:`IntakePreviewTable.jsx` / `SourceBadge.jsx` / `VisionDay.jsx` 拆分**。预览表逐字段可编辑、校验徽标(ok/warn/reject 含文字而非仅颜色)、冲突面板、`partial` 强提示;Vitest 覆盖交互;`npm run build` 并提交 `web/dist`。前置:P3.5。
 - [ ] **P3.7 回归与覆盖**(I1.7):合成夹具 `tests/fixtures/vision/`;`vision_intake` 与新模块覆盖率 ≥90%;补充 `tests/fixtures/llm/` 回归样例(J4)。前置:P3.4。
 
