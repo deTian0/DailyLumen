@@ -139,6 +139,7 @@ G1 → G2 → **I1(截图可靠性,最优先体现价值)** → I2.1–I2.6(导�
 - 是否需要语义向量检索(J2)。
 - 导入冲突优先级是否同意默认 `手填 > 导出文件 > 截图`(I2.5)。
 - 睡眠效率、入睡规律性是否升级为正式字段(目前只存 `source_meta`)。
+- 计划附录 A3 迁移号 004/005/006 与仓库已有 001–012 冲突 → **已落地为 013/014/015**（2026-12-14 确认）。
 
 ## 5. 进度记录
 | 阶段 | 完成日期 | 版本 | 覆盖率 | 备注 |
@@ -296,9 +297,9 @@ flowchart LR
 
 | 迁移号 | 名称 | 内容 |
 |---|---|---|
-| 004 | `004_data_sources` | 新表 `data_sources(id, date, field, source_kind, source_name, confidence, is_estimated, is_partial, raw_hash, imported_at, meta_json)`;索引 `(date, field)`、`(raw_hash)` |
-| 005 | `005_import_log` | 新表 `import_log(id, file_hash UNIQUE, file_name, importer, status, record_count, imported_at, error)`,用于文件级去重 |
-| 006 | `006_app_usage` | 新表 `app_usage(date, app_name, minutes, category, source_kind, is_partial, PRIMARY KEY(date, app_name, source_kind))` |
+| 004 | `004_data_sources` | 新表 `data_sources(...)`（**落地编号 013**，因仓库已有 001–012） |
+| 005 | `005_import_log` | 新表 `import_log(...)`（**落地编号 014**） |
+| 006 | `006_app_usage` | 新表 `app_usage(...)`（**落地编号 015**） |
 | 007 | `007_steps_activity`(**视 I2.7 待决策结果**) | `daily_reviews` 新增 `steps`、`active_min` 等列(先确认现有列) |
 | 008 | `008_experiments`(**若 H1 不复用 promises**) | `experiments(id, title, metric, target, start_date, end_date, status, result_json)` |
 | 009 | `009_fts_index`(可选) | FTS5 虚拟表放在**单独的可重建索引库文件**(`local/search.db`),**不进主库迁移**,避免污染主库 |
@@ -390,7 +391,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P0.7 `core/app_category.py`**(I3.1)。`categorize(app_name, mapping)→category`,未命中返回 `"其它"`;映射由调用方传入。前置:无。 (`55f9279`)
 
 ## B2. 数据层(迁移,务必先备份)
-- [ ] **P1.1 迁移 004/005/006**(I2.6/I3.1)。改 `schema.sql`、`schema_defs.py`、`migrations/registry.py`;测试 `test_migrations_004_plus.py`:从 `reviews.example.db` 升级成功、`integrity_check`、重复执行幂等、`--dry-run` 不改库。前置:无(与 P0 并行)。
+- [x] **P1.1 迁移 004/005/006**(I2.6/I3.1)。改 `schema.sql`、`schema_defs.py`、`migrations/registry.py`;测试 `test_migrations_004_plus.py`:从 `reviews.example.db` 升级成功、`integrity_check`、重复执行幂等、`--dry-run` 不改库。前置:无(与 P0 并行)。
 - [ ] **P1.2 `storage/source_repo.py`**。`upsert_sources(records)`、`get_sources(date)`、`is_file_imported(hash)`、`log_import(...)`;SQL 仅在 storage;测试:去重、事务回滚、并发(沿用 B5 的写事务)。前置:P1.1。
 - [ ] **P1.3 `storage/app_usage_repo.py`**。`replace_app_usage(date, rows, source_kind)`、`range_summary(start, end, by="category")`;测试:partial 不覆盖完整数据、聚合正确。前置:P1.1。
 - [ ] **P1.4 迁移 007(条件)**(I2.7)。仅在待决策"步数口径"确认后实施;同 P1.1 要求。前置:待决策。

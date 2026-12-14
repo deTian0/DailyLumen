@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 15
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
@@ -79,6 +79,9 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_rq_due ON review_queue(due_date)",
     "CREATE INDEX IF NOT EXISTS idx_ni_meal ON nutrition_items(date, meal)",
     "CREATE INDEX IF NOT EXISTS idx_pr_kind ON promises(kind, date)",
+    "CREATE INDEX IF NOT EXISTS idx_ds_date_field ON data_sources(date, field)",
+    "CREATE INDEX IF NOT EXISTS idx_ds_raw_hash ON data_sources(raw_hash)",
+    "CREATE INDEX IF NOT EXISTS idx_au_date ON app_usage(date)",
 ]
 
 # 体征表（v5）：与 schema.sql 对齐；迁移路径在 schema 未跑时也能建表
@@ -270,4 +273,74 @@ CREATE TABLE IF NOT EXISTS clickup_done (
 CLICKUP_DONE_COLUMNS = [
     "date", "task_id", "list_id", "name", "owner", "minutes", "subject",
     "is_self", "status",
+]
+
+# --- v13：客观字段来源标记（第二轮 I2.6 / P1.1） ---------------------------
+#
+# 每个客观字段的来源、置信度、是否估算/partial；与 md 数据块并行，
+# 供 doctor 完整性视图与冲突合并使用。
+_DATA_SOURCES_DDL = """
+CREATE TABLE IF NOT EXISTS data_sources (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    date         TEXT NOT NULL,
+    field        TEXT NOT NULL,
+    source_kind  TEXT NOT NULL
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    source_name  TEXT NOT NULL,
+    confidence   REAL
+        CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+    is_estimated INTEGER NOT NULL DEFAULT 0
+        CHECK (is_estimated IN (0, 1)),
+    is_partial   INTEGER NOT NULL DEFAULT 0
+        CHECK (is_partial IN (0, 1)),
+    raw_hash     TEXT,
+    imported_at  TEXT NOT NULL,
+    meta_json    TEXT
+)
+"""
+
+DATA_SOURCES_COLUMNS = [
+    "id", "date", "field", "source_kind", "source_name", "confidence",
+    "is_estimated", "is_partial", "raw_hash", "imported_at", "meta_json",
+]
+
+# --- v14：导入文件去重日志（第二轮 I2.4 / P1.1） ---------------------------
+_IMPORT_LOG_DDL = """
+CREATE TABLE IF NOT EXISTS import_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_hash    TEXT NOT NULL UNIQUE,
+    file_name    TEXT NOT NULL,
+    importer     TEXT NOT NULL,
+    status       TEXT NOT NULL
+        CHECK (status IN ('ok', 'failed', 'skipped')),
+    record_count INTEGER
+        CHECK (record_count IS NULL OR record_count >= 0),
+    imported_at  TEXT NOT NULL,
+    error        TEXT
+)
+"""
+
+IMPORT_LOG_COLUMNS = [
+    "id", "file_hash", "file_name", "importer", "status",
+    "record_count", "imported_at", "error",
+]
+
+# --- v15：按应用屏幕使用明细（第二轮 I3.1 / P1.1） -----------------------
+_APP_USAGE_DDL = """
+CREATE TABLE IF NOT EXISTS app_usage (
+    date         TEXT NOT NULL,
+    app_name     TEXT NOT NULL,
+    minutes      REAL NOT NULL
+        CHECK (minutes >= 0 AND minutes <= 1440),
+    category     TEXT,
+    source_kind  TEXT NOT NULL
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    is_partial   INTEGER NOT NULL DEFAULT 0
+        CHECK (is_partial IN (0, 1)),
+    PRIMARY KEY (date, app_name, source_kind)
+)
+"""
+
+APP_USAGE_COLUMNS = [
+    "date", "app_name", "minutes", "category", "source_kind", "is_partial",
 ]

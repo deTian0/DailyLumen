@@ -249,3 +249,51 @@ CREATE TABLE IF NOT EXISTS clickup_done (
     status  TEXT,
     PRIMARY KEY (date, task_id)
 );
+
+-- 客观字段来源标记（v13 / I2.6）：每个客观字段的来源、置信度、是否估算/partial
+-- 与 md 数据块并行；供 doctor 完整性视图与冲突合并使用
+CREATE TABLE IF NOT EXISTS data_sources (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    date         TEXT NOT NULL,
+    field        TEXT NOT NULL,
+    source_kind  TEXT NOT NULL
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    source_name  TEXT NOT NULL,
+    confidence   REAL
+        CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+    is_estimated INTEGER NOT NULL DEFAULT 0
+        CHECK (is_estimated IN (0, 1)),
+    is_partial   INTEGER NOT NULL DEFAULT 0
+        CHECK (is_partial IN (0, 1)),
+    raw_hash     TEXT,
+    imported_at  TEXT NOT NULL,
+    meta_json    TEXT
+);
+
+-- 导入文件去重日志（v14 / I2.4）：以文件哈希跳过重复导入
+CREATE TABLE IF NOT EXISTS import_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_hash    TEXT NOT NULL UNIQUE,
+    file_name    TEXT NOT NULL,
+    importer     TEXT NOT NULL,
+    status       TEXT NOT NULL
+        CHECK (status IN ('ok', 'failed', 'skipped')),
+    record_count INTEGER
+        CHECK (record_count IS NULL OR record_count >= 0),
+    imported_at  TEXT NOT NULL,
+    error        TEXT
+);
+
+-- 按应用屏幕使用明细（v15 / I3.1）：列表和 ≤ 总时长；partial 不覆盖完整数据
+CREATE TABLE IF NOT EXISTS app_usage (
+    date         TEXT NOT NULL,
+    app_name     TEXT NOT NULL,
+    minutes      REAL NOT NULL
+        CHECK (minutes >= 0 AND minutes <= 1440),
+    category     TEXT,
+    source_kind  TEXT NOT NULL
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    is_partial   INTEGER NOT NULL DEFAULT 0
+        CHECK (is_partial IN (0, 1)),
+    PRIMARY KEY (date, app_name, source_kind)
+);

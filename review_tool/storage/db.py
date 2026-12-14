@@ -22,10 +22,13 @@ from ..core.tracks import normalize_legacy_item
 from .schema_defs import (
     _ADD_COLUMNS,
     _ALWAYS_OVERWRITE,
+    _APP_USAGE_DDL,
     _BODY_ALWAYS_OVERWRITE,
     _BODY_METRICS_DDL,
     _CLICKUP_DONE_DDL,
+    _DATA_SOURCES_DDL,
     _HABIT_LOGS_DDL,
+    _IMPORT_LOG_DDL,
     _INDEXES,
     _LEARNING_LOGS_DDL,
     _NUTRITION_ITEMS_DDL,
@@ -289,6 +292,30 @@ def _migrate_clickup_done(conn: sqlite3.Connection) -> bool:
     return True
 
 
+def _migrate_data_sources(conn: sqlite3.Connection) -> bool:
+    """v12 → v13：建 ``data_sources``（幂等）。"""
+    if "data_sources" in _table_names(conn):
+        return False
+    conn.execute(_DATA_SOURCES_DDL)
+    return True
+
+
+def _migrate_import_log(conn: sqlite3.Connection) -> bool:
+    """v13 → v14：建 ``import_log``（幂等）。"""
+    if "import_log" in _table_names(conn):
+        return False
+    conn.execute(_IMPORT_LOG_DDL)
+    return True
+
+
+def _migrate_app_usage(conn: sqlite3.Connection) -> bool:
+    """v14 → v15：建 ``app_usage``（幂等）。"""
+    if "app_usage" in _table_names(conn):
+        return False
+    conn.execute(_APP_USAGE_DDL)
+    return True
+
+
 def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     """执行全部增量迁移（幂等）。返回本次迁移动作摘要。
 
@@ -318,6 +345,9 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             "nutrition_created": False,
             "promises_created": False,
             "clickup_done_created": False,
+            "data_sources_created": False,
+            "import_log_created": False,
+            "app_usage_created": False,
         }
     _migrate_daily_reviews(conn)
     rebuilt = _migrate_exercise_src_check(conn)
@@ -331,6 +361,9 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     _migrate_nutrition(conn)
     _migrate_promises(conn)
     _migrate_clickup_done(conn)
+    _migrate_data_sources(conn)
+    _migrate_import_log(conn)
+    _migrate_app_usage(conn)
     body_created = "body_metrics" not in before_tables
     training_created = "training_sessions" not in before_tables
     habits_created = "habit_logs" not in before_tables
@@ -338,6 +371,9 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     nutrition_created = "nutrition_items" not in before_tables
     promises_created = "promises" not in before_tables
     clickup_done_created = "clickup_done" not in before_tables
+    data_sources_created = "data_sources" not in before_tables
+    import_log_created = "import_log" not in before_tables
+    app_usage_created = "app_usage" not in before_tables
     _create_indexes(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     if verbose:
@@ -362,6 +398,12 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             print("  promises: 新建承诺表（v10）")
         if clickup_done_created:
             print("  clickup_done: 新建 ClickUp 完成任务快照表（v11）")
+        if data_sources_created:
+            print("  data_sources: 新建客观字段来源标记表（v13）")
+        if import_log_created:
+            print("  import_log: 新建导入文件去重日志（v14）")
+        if app_usage_created:
+            print("  app_usage: 新建按应用屏幕使用明细表（v15）")
     return {
         "version_before": version_before,
         "version_after": SCHEMA_VERSION,
@@ -374,6 +416,9 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
         "nutrition_created": nutrition_created,
         "promises_created": promises_created,
         "clickup_done_created": clickup_done_created,
+        "data_sources_created": data_sources_created,
+        "import_log_created": import_log_created,
+        "app_usage_created": app_usage_created,
     }
 
 
