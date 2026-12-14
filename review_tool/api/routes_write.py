@@ -63,7 +63,7 @@ class UploadIn(BaseModel):
 
 class VisionIn(BaseModel):
     date: str
-    kind: str = "auto"
+    kind: str = "auto"  # auto|diet|sleep|screen|mi-sleep|screen-day|screen-apps
     uploads: list[UploadIn] = Field(default_factory=list, max_length=6)
     inbox: list[str] = Field(default_factory=list, max_length=20)
 

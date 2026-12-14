@@ -1,4 +1,9 @@
-"""读图日流程（FR-I2 / W11）：上传或收件箱图 → vision 预览 → 写 md 数据块（不写库）；收件箱归档 / 缩略图。"""
+"""读图日流程（FR-I2 / W11 + P3.5）：上传/收件箱/结构化 JSON → 校验预览 → 写 md 数据块（不写库）。
+
+双轨：
+- ``plan_vision`` / ``confirm(vision)``：旧 Web 写流程（``/api/write/vision/*``）。
+- ``intake_preview`` / ``confirm_intake_preview``：新 ``preview_token`` 流（``/api/intake/*``）。
+"""
 from __future__ import annotations
 
 import datetime
@@ -12,8 +17,27 @@ from .review_md import check_unchanged, ingest_cli, md_path
 MAX_IMAGES = 6
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
-_VISION_KINDS = ("auto", "diet", "sleep", "screen")
+_VISION_KINDS = (
+    "auto", "diet", "sleep", "screen",
+    "mi-sleep", "screen-day", "screen-apps",
+)
 _MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+
+# Record.field（英文）→ md 契约中文键（写盘用）
+_EN_TO_CN: dict[str, str] = {
+    "diet_kcal": "饮食热量_kcal",
+    "carbs_g": "碳水_g",
+    "fat_g": "脂肪_g",
+    "protein_g": "蛋白质_g",
+    "sleep_h": "睡眠时长_h",
+    "sleep_quality": "睡眠质量",
+    "bedtime": "入睡时间",
+    "wake_time": "起床时间",
+    "deep_sleep_pct": "深睡比例",
+    "awake_count": "清醒次数",
+    "phone_h": "手机屏幕_h",
+    "weight_kg": "体重_kg",
+}
 
 
 def _sniff_ext(raw: bytes) -> str | None:
@@ -96,6 +120,7 @@ def plan_vision(tokens: TokenStore, day: str, *, kind: str = "auto",
     """= ``llm-vision --image ... --date DAY``（dry-run）：读图 → 字段 + 冲突 + 数据块差异。
 
     上传图写到临时目录，**预览结束即删除**（无论成败）；token 里只存字段，不存图片。
+    ``--write`` 前经 ``preview.can_confirm`` reject 闸门（与 CLI P3.4 一致）。
     """
     import shutil
     import tempfile
@@ -106,7 +131,10 @@ def plan_vision(tokens: TokenStore, day: str, *, kind: str = "auto",
 
     day = _check_date(day)
     if kind not in _VISION_KINDS:
-        raise QueryError(422, "invalid_param", "kind 只能是 auto / diet / sleep / screen")
+        raise QueryError(
+            422, "invalid_param",
+            "kind 只能是 auto / diet / sleep / screen / mi-sleep / screen-day / screen-apps",
+        )
     st = ai_status()
     eff_mode = mode or st["mode"]
     if eff_mode != "deepseek":  # 门禁在任何 I/O 之前：不落临时文件、不触网
@@ -149,6 +177,7 @@ def plan_vision(tokens: TokenStore, day: str, *, kind: str = "auto",
         shutil.rmtree(tmp, ignore_errors=True)  # 临时文件用后即清（成功 / 失败都清）
 
     fields = res["fields"]
+    validation = res.get("preview") or {}
     preview = {
         "date": day, "kind": res["kind"], "fields": fields,
         "classification": res["classification"],
@@ -158,22 +187,311 @@ def plan_vision(tokens: TokenStore, day: str, *, kind: str = "auto",
         "ok_images": [label_of.get(p, "?") for p in res.get("ok_images") or []],
         "changed": res["changed"], "diff_lines": res["diff_lines"],
         "inbox": [os.path.basename(p) for p in inbox_paths],
+        "validation_level": validation.get("level") or res.get("validation_level"),
+        "can_confirm": validation.get("can_confirm", True),
+        "findings": validation.get("findings") or [],
+        "preview_token": validation.get("preview_token"),
     }
     imgs = " ".join(f"--image {quote_arg(lb)}" for lb in labels)
     return plan_out(tokens, "vision", {"date": day, "md": md, "md_sha": sha_file(md),
-                                       "fields": fields},
+                                       "fields": fields,
+                                       "can_confirm": preview["can_confirm"],
+                                       "validation_level": preview["validation_level"]},
                     preview=preview,
                     cli=f"python -m review_tool llm-vision {imgs} --date {day} --kind {kind} --write")
 
 
 @register("vision")
 def _apply_vision(p: dict[str, Any]) -> dict[str, Any]:
-    from ...pipeline.vision_intake import write_data_block_fields
+    from ...pipeline.md_data_block import write_data_block_fields
 
+    if p.get("can_confirm") is False:
+        raise QueryError(
+            422, "validation_reject",
+            f"校验为 {p.get('validation_level') or 'reject'}，拒绝写入（reject 闸门）",
+        )
     check_unchanged(p)
     w = write_data_block_fields(p["md"], p["fields"])  # 自带写后回读；只动 md
     return {"written": w["written"], "diff_lines": w["diff_lines"], "pending_review": True,
             "next": f"数据块已写入 md（带待人审标记）；人审定稿后再入库：{ingest_cli(p['date'])}"}
+
+
+def _existing_contract_fields(day: str) -> dict[str, object]:
+    """从当日 md 数据块抽出非空契约字段，供冲突检测；无 md 时返回空。"""
+    from ...core.llm_contract import CONTRACT_DATA_FIELDS
+    from ...pipeline.md_data_block import extract_data_block_body
+    from ...reports.llm_review import review_md_path
+
+    path = review_md_path(day)
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        body = extract_data_block_body(f.read())
+    out: dict[str, object] = {}
+    for ln in body.splitlines():
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        for key in CONTRACT_DATA_FIELDS:
+            prefix = key + ":"
+            if s.startswith(prefix):
+                val = s[len(prefix):].strip()
+                if val != "":
+                    out[key] = val
+                break
+    return out
+
+
+def _records_to_contract_fields(records: list[Any]) -> dict[str, Any]:
+    from ...core.llm_contract import CONTRACT_DATA_FIELDS, normalize_contract_fields
+
+    raw: dict[str, Any] = {}
+    for r in records:
+        if getattr(r, "field", None) in (None, "date"):
+            continue
+        cn = _EN_TO_CN.get(r.field, r.field)
+        raw[cn] = r.value
+    fields = normalize_contract_fields(raw)
+    fields.pop("_unknown", None)
+    return {k: v for k, v in fields.items() if k in CONTRACT_DATA_FIELDS}
+
+
+def _fields_dict_to_contract(fields: dict[str, Any]) -> dict[str, Any]:
+    from ...core.llm_contract import CONTRACT_DATA_FIELDS, normalize_contract_fields
+
+    mapped = {}
+    for k, v in fields.items():
+        mapped[_EN_TO_CN.get(k, k)] = v
+    out = normalize_contract_fields(mapped)
+    out.pop("_unknown", None)
+    return {k: v for k, v in out.items() if k in CONTRACT_DATA_FIELDS and v not in (None, "")}
+
+
+def intake_preview(
+    *,
+    day: str,
+    kind: str = "auto",
+    uploads: list[dict[str, Any]] | None = None,
+    inbox: list[str] | None = None,
+    structured: dict[str, Any] | None = None,
+    shot_date: str | None = None,
+    shot_hour: int | None = None,
+    client=None,
+    mode: str | None = None,
+) -> dict[str, Any]:
+    """``POST /api/intake/preview``：产出 ``preview_token``，不写 md / 不写库。
+
+    - ``structured`` 非空：workbuddy / 宿主 JSON，可跳过 deepseek 门禁。
+    - 仅图片：仍要求 deepseek（与 ``plan_vision`` 一致）。
+    """
+    import shutil
+    import tempfile
+
+    from ...integrations.llm.stub import StubLLMProvider
+    from ...pipeline.deepseek import DeepSeekCredError, DeepSeekError, DeepSeekModeError
+    from ...pipeline.vision_intake import (
+        dedupe_images_by_hash,
+        infer_preview_kind,
+        normalize_vision_kind,
+        run_vision_intake,
+    )
+    from ...pipeline.vision_preview import build_preview
+    from ..ai_queries import _GATE_MSG, ai_status
+
+    day = _check_date(day)
+    try:
+        kind = normalize_vision_kind(kind) if kind else "auto"
+    except ValueError as e:
+        raise QueryError(422, "invalid_param", str(e)) from e
+
+    uploads, inbox = list(uploads or []), list(inbox or [])
+    if structured is None and not uploads and not inbox:
+        raise QueryError(422, "invalid_param", "至少提供 structured JSON，或上传/收件箱图片")
+    if len(uploads) + len(inbox) > MAX_IMAGES:
+        raise QueryError(422, "too_many_images", f"一次最多 {MAX_IMAGES} 张")
+
+    existing = _existing_contract_fields(day)
+    _CN_TO_EN = {v: k for k, v in _EN_TO_CN.items()}
+    existing_en: dict[str, object] = {
+        _CN_TO_EN.get(ck, ck): cv for ck, cv in existing.items()
+    }
+
+    if structured is not None:
+        preview_kind = infer_preview_kind(kind, structured)
+        preview = build_preview(
+            StubLLMProvider(structured=structured),
+            [],
+            day=day,
+            kind=preview_kind,
+            structured=structured,
+            existing=existing_en or None,
+            shot_date=shot_date or day,
+            shot_hour=shot_hour,
+        )
+        preview["day"] = day
+        return preview
+
+    st = ai_status()
+    eff_mode = mode or st["mode"]
+    if eff_mode != "deepseek":
+        raise QueryError(409, "mode_gated", _GATE_MSG)
+    if mode is None and not st["allowed"]:
+        raise QueryError(409, "ai_disabled", st["reason"] or "AI 未开启")
+
+    inbox_paths = [_inbox_file(n) for n in inbox]
+    decoded = [_decode_upload(u) for u in uploads]
+
+    tmp = tempfile.mkdtemp(prefix="dl-intake-")
+    try:
+        paths: list[str] = []
+        for i, raw in enumerate(decoded):
+            p = os.path.join(tmp, f"up{i + 1}{_sniff_ext(raw)}")
+            with open(p, "wb") as f:
+                f.write(raw)
+            paths.append(p)
+        paths += inbox_paths
+        paths, _skipped = dedupe_images_by_hash(paths)
+        try:
+            res = run_vision_intake(
+                paths, day, md_path=md_path(day), write=False,
+                client=client, mode=eff_mode, skip_runlog=True, kind=kind,
+                require_validation=False,
+            )
+        except DeepSeekModeError as e:
+            raise QueryError(409, "mode_gated", _GATE_MSG) from e
+        except DeepSeekCredError as e:
+            raise QueryError(503, "ai_cred", "DeepSeek 凭据缺失或失效，请检查 local/.env") from e
+        except (DeepSeekError, OSError) as e:
+            raise QueryError(502, "ai_upstream", "读图调用失败（限流 / 网络 / 上游错误），请稍后重试") from e
+        except ValueError as e:
+            raise QueryError(502, "ai_parse", str(e)[:200]) from e
+        preview = res.get("preview") or {}
+        if not preview.get("preview_token"):
+            preview_kind = infer_preview_kind(kind, res["fields"])
+            preview = build_preview(
+                StubLLMProvider(structured=res["fields"]),
+                [],
+                day=day,
+                kind=preview_kind,
+                structured=res["fields"],
+                existing=existing_en or None,
+                shot_date=shot_date or day,
+                shot_hour=shot_hour,
+            )
+        elif existing_en:
+            # run_vision_intake 预览未带 existing；补一次冲突检测
+            preview_kind = infer_preview_kind(kind, res["fields"])
+            preview = build_preview(
+                StubLLMProvider(structured=res["fields"]),
+                [],
+                day=day,
+                kind=preview_kind,
+                structured=res["fields"],
+                existing=existing_en,
+                shot_date=shot_date or day,
+                shot_hour=shot_hour,
+            )
+        preview["day"] = day
+        preview["fields"] = res["fields"]
+        preview["merge_strategy"] = res.get("merge_strategy")
+        return preview
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def confirm_intake_preview(
+    *,
+    preview_token: str,
+    fields: dict[str, Any] | None = None,
+    override_conflicts: list[str] | None = None,
+) -> dict[str, Any]:
+    """``POST /api/intake/confirm``：一次性消费 token，服务端重校验后写 md。"""
+    from ...core.vision_validate import Level
+    from ...integrations.llm.stub import StubLLMProvider
+    from ...pipeline.md_data_block import write_data_block_fields
+    from ...pipeline.vision_intake import infer_preview_kind
+    from ...pipeline.vision_preview import build_preview, consume_preview, peek_preview
+
+    del override_conflicts  # 默认不覆盖手填；后续可按字段放行
+    bundle = peek_preview(preview_token)
+    if bundle is None:
+        raise QueryError(409, "token_invalid", "preview_token 无效、已过期或已使用，请重新预览")
+
+    day = bundle.day
+    page_kind = bundle.page_kind
+    # 用户编辑优先；否则用预览 records
+    if fields is not None:
+        write_fields = _fields_dict_to_contract(fields)
+        structured_for_revalidate = dict(fields)
+    else:
+        write_fields = _records_to_contract_fields(bundle.records)
+        structured_for_revalidate = dict(bundle.raw_fields) or dict(write_fields)
+
+    existing = _existing_contract_fields(day)
+    _CN_TO_EN = {v: k for k, v in _EN_TO_CN.items()}
+    existing_en = {_CN_TO_EN.get(k, k): v for k, v in existing.items()}
+
+    # 默认不覆盖手填：写盘时剔除仍冲突且未放行的字段
+    for c in bundle.conflicts:
+        field = c.get("field")
+        if not field:
+            continue
+        cn = _EN_TO_CN.get(field, field)
+        if cn in write_fields and field in existing_en:
+            write_fields.pop(cn, None)
+
+    kind_hint = {
+        "mi_sleep_day": "mi-sleep",
+        "screen_day": "screen-day",
+        "screen_apps": "screen-apps",
+        "diet": "diet",
+    }.get(page_kind, "auto")
+    preview_kind = infer_preview_kind(kind_hint, structured_for_revalidate)
+    recheck = build_preview(
+        StubLLMProvider(structured=structured_for_revalidate),
+        [],
+        day=day,
+        kind=preview_kind if preview_kind != "auto" else kind_hint,
+        structured=structured_for_revalidate,
+        existing=existing_en or None,
+    )
+    if recheck.get("level") == Level.REJECT.value or not recheck.get("can_confirm", False):
+        raise QueryError(
+            422, "validation_reject",
+            "服务端重校验为 reject，拒绝写入: "
+            + "; ".join(f["message"] for f in recheck.get("findings") or []),
+        )
+
+    # 校验通过后再消费令牌（失败可重试同一 token）
+    taken = consume_preview(preview_token)
+    if taken is None:
+        raise QueryError(409, "token_invalid", "preview_token 无效、已过期或已使用，请重新预览")
+
+    path = md_path(day)
+    if not os.path.isfile(path):
+        raise QueryError(404, "md_missing", f"找不到复盘 md：{path}")
+    if not write_fields:
+        return {
+            "written": False, "changed": False, "day": day, "page_kind": page_kind,
+            "level": recheck.get("level"), "fields": {},
+            "diff_lines": [], "pending_review": False,
+            "next": "无字段可写（可能全部与手填冲突且默认保留手填）",
+        }
+    w = write_data_block_fields(path, write_fields)
+    return {
+        "written": bool(w["written"]),
+        "changed": bool(w["changed"]),
+        "day": day,
+        "page_kind": page_kind,
+        "level": recheck.get("level"),
+        "fields": write_fields,
+        "diff_lines": w["diff_lines"],
+        "pending_review": bool(w["written"]),
+        "next": (
+            f"数据块已写入 md（带待人审标记）；人审定稿后再入库：{ingest_cli(day)}"
+            if w["written"] else "内容未变或无可写字段"
+        ),
+    }
 
 
 def plan_inbox_archive(tokens: TokenStore, day: str, files: list[str]) -> dict[str, Any]:

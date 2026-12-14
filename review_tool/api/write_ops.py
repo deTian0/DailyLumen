@@ -54,7 +54,9 @@ from .writes.review_md import plan_ai_draft, plan_finalize
 from .writes.vision import (
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
+    confirm_intake_preview,
     inbox_image,
+    intake_preview,
     list_inbox,
     plan_inbox_archive,
     plan_vision,
@@ -62,7 +64,8 @@ from .writes.vision import (
 
 __all__ = [
     "MAX_BATCH", "MAX_IMAGES", "MAX_IMAGE_BYTES", "TOKEN_TTL_S", "TokenStore", "confirm",
-    "inbox_image", "list_inbox", "plan_ai_draft", "plan_clickup_habit", "plan_clickup_pull",
+    "confirm_intake_preview", "inbox_image", "intake_preview", "list_inbox", "plan_ai_draft",
+    "plan_clickup_habit", "plan_clickup_pull",
     "plan_finalize",
     "plan_daily_pull", "plan_habits_sync", "plan_improve_draft", "plan_inbox_archive",
     "plan_ingest",

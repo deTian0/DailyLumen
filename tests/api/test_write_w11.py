@@ -35,6 +35,8 @@ if HAVE_WEB:
 
 VDAY = "2099-01-06"
 B64 = base64.b64encode(_MIN_PNG).decode()
+# 第二张须与第一张字节不同，否则 vision_intake 内容哈希去重会合成 single
+B64_B = base64.b64encode(_MIN_PNG + b"\x00").decode()
 
 
 def _payload(**kw):
@@ -86,7 +88,7 @@ class TestVision(_W11Fixture):
         client = _vision_client_sequence([_payload(饮食热量_kcal=1000),
                                           _payload(饮食热量_kcal=2000, 睡眠时长_h=7.5)])
         plan = wo.plan_vision(self.tokens, VDAY, uploads=[{"name": "a.png", "data": B64},
-                                                          {"name": "b.png", "data": "data:image/png;base64," + B64}],
+                                                          {"name": "b.png", "data": "data:image/png;base64," + B64_B}],
                               client=client, mode="deepseek")
         pv = plan["preview"]
         self.assertEqual(pv["merge_strategy"], "later_wins")
