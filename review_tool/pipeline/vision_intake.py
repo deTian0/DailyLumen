@@ -313,6 +313,33 @@ def extract_fields_from_images(
     }
 
 
+def _preview_md_diff(path: str, clean: dict[str, Any], result: dict[str, Any]) -> None:
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        original = f.read()
+    result["before_block"] = extract_data_block_body(original)
+    preview = merge_data_block_fields(original, clean)
+    result["after_block"] = extract_data_block_body(preview)
+    result["diff_lines"] = data_block_diff_lines(result["before_block"], result["after_block"])
+    result["changed"] = preview.replace("\r\n", "\n") != original.replace("\r\n", "\n")
+
+
+def _log_vision_run(
+    *, skip: bool, log_path: str | None, mode: str, day: str,
+    image_count: int, ok: bool, **extra: Any,
+) -> None:
+    if skip:
+        return
+    try:
+        write_llm_last_run(
+            {"command": "llm-vision", "mode": mode, "ok": ok, "day": day, "image_count": image_count, **extra},
+            path=log_path,
+        )
+    except OSError:
+        pass
+
+
 def run_vision_intake(
     image_path: str | Sequence[str],
     day: str,
@@ -330,188 +357,97 @@ def run_vision_intake(
     m = normalize_llm_mode(mode) if mode is not None else get_llm_mode()
     images = _normalize_images(image_path)
     kind = normalize_vision_kind(kind)
-
-    def _fail_log(ok: bool, **extra: Any) -> None:
-        if skip_runlog:
-            return
-        try:
-            write_llm_last_run(
-                {
-                    "command": "llm-vision",
-                    "mode": m,
-                    "ok": ok,
-                    "day": day,
-                    "image_count": len(images),
-                    **extra,
-                },
-                path=log_path,
-            )
-        except OSError:
-            pass
+    log_kw = {"skip": skip_runlog, "log_path": log_path, "mode": m, "day": day, "image_count": len(images)}
 
     if m != LLM_MODE_DEEPSEEK:
-        _fail_log(
-            False,
-            error_kind="mode",
-            error_summary=f"mode={m} 禁止调 DeepSeek",
-        )
+        _log_vision_run(**log_kw, ok=False, error_kind="mode", error_summary=f"mode={m} 禁止调 DeepSeek")
         raise DeepSeekModeError(
-            f"当前 DAILYLUMEN_LLM_MODE={m!r}，llm-vision 仅在 "
-            f"{LLM_MODE_DEEPSEEK!r} 模式下调用读图 API。"
-            f"\nworkbuddy 模式请由宿主按 skill `daily-review-intake` §3.5–3.6 "
-            f"读图后手写/代写 md 数据块，再 ingest。"
-            f"（或设 DAILYLUMEN_LLM_MODE={LLM_MODE_DEEPSEEK}）"
-            f"；{LLM_MODE_WORKBUDDY!r}=宿主代劳，仓库不调外部模型。"
+            f"当前 DAILYLUMEN_LLM_MODE={m!r}，llm-vision 仅在 {LLM_MODE_DEEPSEEK!r} 模式下调用读图 API。"
+            f"\nworkbuddy 模式请由宿主按 skill `daily-review-intake` §3.5–3.6 读图后手写/代写 md 数据块，再 ingest。"
+            f"（或设 DAILYLUMEN_LLM_MODE={LLM_MODE_DEEPSEEK}）；{LLM_MODE_WORKBUDDY!r}=宿主代劳，仓库不调外部模型。"
         )
-
     for p in images:
         if not os.path.isfile(p):
-            _fail_log(False, error_kind="file", error_summary=f"找不到图片: {p}")
+            _log_vision_run(**log_kw, ok=False, error_kind="file", error_summary=f"找不到图片: {p}")
             raise FileNotFoundError(f"找不到图片: {p}")
 
     loader = image_loader or image_file_to_data_url
     data_urls = [loader(p) for p in images]
     c = client or Client(mode=m)
-
     try:
-        extracted = extract_fields_from_images(
-            data_urls, images, client=c, kind=kind,
-        )
+        extracted = extract_fields_from_images(data_urls, images, client=c, kind=kind)
     except (DeepSeekCredError, DeepSeekModeError, DeepSeekError) as e:
-        _fail_log(
-            False,
-            error_kind=type(e).__name__,
-            error_summary=str(e)[:200],
-        )
+        _log_vision_run(**log_kw, ok=False, error_kind=type(e).__name__, error_summary=str(e)[:200])
         raise
     except ValueError as e:
-        _fail_log(False, error_kind="parse", error_summary=str(e)[:200])
+        _log_vision_run(**log_kw, ok=False, error_kind="parse", error_summary=str(e)[:200])
         raise
 
-    fields = extracted["fields"]
-    classification = extracted["classification"]
-    text = extracted["raw_text"]
-    conflicts = extracted["conflicts"]
-    failed_images = extracted["failed_images"]
-
-    clean = {k: v for k, v in fields.items() if k != "_unknown"}
-    # 防御：不落空体脂（模型偶发空串已在 normalize 丢掉；此处再保险）
+    clean = {k: v for k, v in extracted["fields"].items() if k != "_unknown"}
     if "体脂率" in clean and clean["体脂率"] in (None, ""):
         del clean["体脂率"]
-
     path = md_path or review_md_path(day)
     try:
         wd = "星期" + WEEKDAY_CN[datetime.date.fromisoformat(day).weekday()]
     except ValueError:
         wd = ""
-
+    classification = extracted["classification"]
+    conflicts, failed_images = extracted["conflicts"], extracted["failed_images"]
     result: dict[str, Any] = {
-        "day": day,
-        "weekday": wd,
-        "mode": m,
-        "kind": kind,
-        "images": list(images),
-        "image": images[0],
-        "md_path": path,
-        "fields": clean,
-        "classification": classification,
-        "raw_text": text,
-        "conflicts": conflicts,
-        "failed_images": failed_images,
-        "ok_images": extracted.get("ok_images") or [],
-        "merge_strategy": extracted.get("merge_strategy"),
-        "written": False,
-        "changed": False,
-        "before_block": "",
-        "after_block": "",
-        "diff_lines": [],
+        "day": day, "weekday": wd, "mode": m, "kind": kind,
+        "images": list(images), "image": images[0], "md_path": path,
+        "fields": clean, "classification": classification, "raw_text": extracted["raw_text"],
+        "conflicts": conflicts, "failed_images": failed_images,
+        "ok_images": extracted.get("ok_images") or [], "merge_strategy": extracted.get("merge_strategy"),
+        "written": False, "changed": False, "before_block": "", "after_block": "", "diff_lines": [],
     }
+    _preview_md_diff(path, clean, result)
 
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as f:
-            original = f.read()
-        result["before_block"] = extract_data_block_body(original)
-        preview = merge_data_block_fields(original, clean)
-        result["after_block"] = extract_data_block_body(preview)
-        result["diff_lines"] = data_block_diff_lines(
-            result["before_block"], result["after_block"]
-        )
-        result["changed"] = preview.replace("\r\n", "\n") != original.replace(
-            "\r\n", "\n"
-        )
-
-    if not write:
-        _fail_log(
-            True,
-            written=False,
-            changed=bool(result["changed"]),
-            filled_fields=classification["filled"],
-            missing_fields=classification["missing"][:20],
-            optional_missing=classification.get("optional_missing", [])[:10],
-            conflict_count=len(conflicts),
-            failed_image_count=len(failed_images),
-        )
-        return result
-
-    if not os.path.isfile(path):
-        _fail_log(False, error_kind="file", error_summary=f"找不到复盘 md：{path}")
-        raise FileNotFoundError(f"找不到复盘 md：{path}")
-
-    w = write_data_block_fields(path, clean)
-    result["changed"] = w["changed"]
-    if w["written"]:
-        result["written"] = True
-        result["pending_review"] = True
-        result["before_block"] = w["before_block"]
-        result["after_block"] = w["after_block"]
-        result["diff_lines"] = w["diff_lines"]
-
-    _fail_log(
-        True,
-        written=bool(result["written"]),
-        changed=bool(result["changed"]),
-        filled_fields=classification["filled"],
-        missing_fields=classification["missing"][:20],
+    if write:
+        if not os.path.isfile(path):
+            _log_vision_run(**log_kw, ok=False, error_kind="file", error_summary=f"找不到复盘 md：{path}")
+            raise FileNotFoundError(f"找不到复盘 md：{path}")
+        w = write_data_block_fields(path, clean)
+        result["changed"] = w["changed"]
+        if w["written"]:
+            result.update({"written": True, "pending_review": True, "before_block": w["before_block"],
+                           "after_block": w["after_block"], "diff_lines": w["diff_lines"]})
+    _log_vision_run(
+        **log_kw, ok=True, written=bool(result["written"]), changed=bool(result["changed"]),
+        filled_fields=classification["filled"], missing_fields=classification["missing"][:20],
         optional_missing=classification.get("optional_missing", [])[:10],
-        conflict_count=len(conflicts),
-        failed_image_count=len(failed_images),
+        conflict_count=len(conflicts), failed_image_count=len(failed_images),
     )
     return result
+
+
+def _take_arg(argv: list[str], i: int, flag: str, err: str) -> tuple[str, int]:
+    if argv[i].startswith(flag + "="):
+        return argv[i].split("=", 1)[1], i
+    if i + 1 >= len(argv):
+        raise ValueError(err)
+    return argv[i + 1], i + 1
 
 
 def _parse(argv: list[str]) -> dict[str, Any]:
     images: list[str] = []
     day: str | None = None
-    write = False
-    dry_run = False
-    to_stdout = False
-    show_diff = False
+    write = dry_run = to_stdout = show_diff = False
     md_path: str | None = None
     kind = "auto"
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a == "--image":
-            i += 1
-            if i >= len(argv):
-                raise ValueError("--image 需要跟路径")
-            images.append(argv[i])
-        elif a.startswith("--image="):
-            images.append(a.split("=", 1)[1])
-        elif a == "--date":
-            i += 1
-            if i >= len(argv):
-                raise ValueError("--date 需要跟日期")
-            day = argv[i]
-        elif a.startswith("--date="):
-            day = a.split("=", 1)[1]
-        elif a == "--kind":
-            i += 1
-            if i >= len(argv):
-                raise ValueError("--kind 需要跟 auto|diet|sleep|screen")
-            kind = argv[i]
-        elif a.startswith("--kind="):
-            kind = a.split("=", 1)[1]
+        flag = a.split("=", 1)[0]
+        if flag == "--image":
+            val, i = _take_arg(argv, i, "--image", "--image 需要跟路径")
+            images.append(val)
+        elif flag == "--date":
+            day, i = _take_arg(argv, i, "--date", "--date 需要跟日期")
+        elif flag == "--kind":
+            kind, i = _take_arg(argv, i, "--kind", "--kind 需要跟 auto|diet|sleep|screen")
+        elif flag == "--md":
+            md_path, i = _take_arg(argv, i, "--md", "--md 需要跟路径")
         elif a == "--write":
             write = True
         elif a == "--dry-run":
@@ -520,25 +456,16 @@ def _parse(argv: list[str]) -> dict[str, Any]:
             show_diff = True
         elif a == "--stdout":
             to_stdout = True
-        elif a == "--md":
-            i += 1
-            if i >= len(argv):
-                raise ValueError("--md 需要跟路径")
-            md_path = argv[i]
-        elif a.startswith("--md="):
-            md_path = a.split("=", 1)[1]
         elif a.startswith("-"):
             raise ValueError(f"未知参数: {a}")
-        else:
-            # 兼容：位置参数 image… date（末位为日期）
-            if day is None and len(a) == 10 and a[4] == "-" and a[7] == "-":
-                try:
-                    datetime.date.fromisoformat(a)
-                    day = a
-                except ValueError:
-                    images.append(a)
-            else:
+        elif day is None and len(a) == 10 and a[4] == "-" and a[7] == "-":
+            try:
+                datetime.date.fromisoformat(a)
+                day = a
+            except ValueError:
                 images.append(a)
+        else:
+            images.append(a)
         i += 1
     if not images:
         raise ValueError("必须提供至少一张 --image PATH")
@@ -548,21 +475,50 @@ def _parse(argv: list[str]) -> dict[str, Any]:
         datetime.date.fromisoformat(day)
     except ValueError:
         raise ValueError(f"日期格式应为 YYYY-MM-DD，收到: {day}") from None
-    if dry_run:
-        write = False
-    elif not write:
-        dry_run = True
-    kind = normalize_vision_kind(kind)
+    write, dry_run = (False, True) if dry_run else (write, not write)
     return {
-        "images": images,
-        "day": day,
-        "write": write,
-        "dry_run": dry_run,
-        "diff": show_diff or dry_run or write,
-        "stdout": to_stdout or dry_run,
-        "md_path": md_path,
-        "kind": kind,
+        "images": images, "day": day, "write": write, "dry_run": dry_run,
+        "diff": show_diff or dry_run or write, "stdout": to_stdout or dry_run,
+        "md_path": md_path, "kind": normalize_vision_kind(kind),
     }
+
+
+def _print_vision_output(result: dict[str, Any], opts: dict[str, Any]) -> None:
+    filled = result["classification"]["filled"]
+    missing = result["classification"]["missing"]
+    opt_miss = result["classification"].get("optional_missing") or []
+    n_img = len(result.get("images") or [result.get("image")])
+    conflicts, failed = result.get("conflicts") or [], result.get("failed_images") or []
+    if opts["stdout"]:
+        print(json.dumps(result["fields"], ensure_ascii=False, indent=2))
+        print(f"# images={n_img} filled={len(filled)} missing={len(missing)} optional_missing={len(opt_miss)} conflicts={len(conflicts)} failed={len(failed)}")
+    if conflicts:
+        print("--- 多图字段冲突（后图覆盖）---")
+        for c in conflicts:
+            print(f"  {c['key']}: {c['was']} → {c['now']} ({c['strategy']})")
+    if failed:
+        print("--- 读图失败文件（已跳过，其余已合并）---")
+        for f in failed:
+            print(f"  {f['path']}: {f['error']}")
+    if opts.get("diff"):
+        if result.get("diff_lines"):
+            print("--- 数据块将写入差异 ---")
+            for ln in result["diff_lines"]:
+                print(ln)
+        else:
+            print("--- 数据块无明显契约字段变更 ---")
+    if opts["dry_run"]:
+        print(f"[dry-run] 未写盘；目标 md: {result['md_path']}；{n_img} 张图；已识别 {len(filled)} 项")
+        if filled:
+            print("  将写入: " + ", ".join(filled))
+        if "体脂率" in opt_miss:
+            print("  体脂率：未识别（可选；无设备/无读数时跳过，勿伪造）")
+        print("确认后加 --write；写盘会戳 pending 标记，ingest 默认跳过至人审去掉标记。")
+    elif result["written"]:
+        print(f"已写入数据块字段 ({len(filled)}): {result['md_path']}")
+        print("已戳 <!-- dailylumen:llm-pending-review -->；人审去掉标记后再 ingest（本命令不写库）。")
+    else:
+        print(f"无新字段可写或内容未变: {result['md_path']}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -581,19 +537,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"参数错误: {e}", file=sys.stderr)
         print(f"用法: python -m review_tool {USAGE}", file=sys.stderr)
         return 2
-
     try:
         result = run_vision_intake(
-            opts["images"],
-            opts["day"],
-            md_path=opts["md_path"],
-            write=opts["write"],
-            kind=opts["kind"],
+            opts["images"], opts["day"], md_path=opts["md_path"],
+            write=opts["write"], kind=opts["kind"],
         )
-    except DeepSeekModeError as e:
-        print(str(e), file=sys.stderr)
-        return 2
-    except DeepSeekCredError as e:
+    except (DeepSeekModeError, DeepSeekCredError) as e:
         print(str(e), file=sys.stderr)
         return 2
     except DeepSeekError as e:
@@ -608,52 +557,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         print(f"写盘失败: {e}", file=sys.stderr)
         return 1
-
-    filled = result["classification"]["filled"]
-    missing = result["classification"]["missing"]
-    opt_miss = result["classification"].get("optional_missing") or []
-    n_img = len(result.get("images") or [result.get("image")])
-    conflicts = result.get("conflicts") or []
-    failed = result.get("failed_images") or []
-    if opts["stdout"]:
-        print(json.dumps(result["fields"], ensure_ascii=False, indent=2))
-        print(
-            f"# images={n_img} filled={len(filled)} missing={len(missing)} "
-            f"optional_missing={len(opt_miss)} conflicts={len(conflicts)} "
-            f"failed={len(failed)}"
-        )
-    if conflicts:
-        print("--- 多图字段冲突（后图覆盖）---")
-        for c in conflicts:
-            print(f"  {c['key']}: {c['was']} → {c['now']} ({c['strategy']})")
-    if failed:
-        print("--- 读图失败文件（已跳过，其余已合并）---")
-        for f in failed:
-            print(f"  {f['path']}: {f['error']}")
-    if opts.get("diff") and result.get("diff_lines"):
-        print("--- 数据块将写入差异 ---")
-        for ln in result["diff_lines"]:
-            print(ln)
-    elif opts.get("diff") and not result.get("diff_lines"):
-        print("--- 数据块无明显契约字段变更 ---")
-    if opts["dry_run"]:
-        print(
-            f"[dry-run] 未写盘；目标 md: {result['md_path']}；"
-            f"{n_img} 张图；已识别 {len(filled)} 项"
-        )
-        if filled:
-            print("  将写入: " + ", ".join(filled))
-        if "体脂率" in opt_miss:
-            print("  体脂率：未识别（可选；无设备/无读数时跳过，勿伪造）")
-        print("确认后加 --write；写盘会戳 pending 标记，ingest 默认跳过至人审去掉标记。")
-    elif result["written"]:
-        print(f"已写入数据块字段 ({len(filled)}): {result['md_path']}")
-        print(
-            "已戳 <!-- dailylumen:llm-pending-review -->；"
-            "人审去掉标记后再 ingest（本命令不写库）。"
-        )
-    else:
-        print(f"无新字段可写或内容未变: {result['md_path']}")
+    _print_vision_output(result, opts)
     return 0
 
 
