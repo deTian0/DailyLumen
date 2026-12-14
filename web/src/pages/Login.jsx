@@ -7,6 +7,7 @@ import ThemeSwitcher from '../components/ThemeSwitcher.jsx'
 
 export default function Login({ onSuccess, expired }) {
   const [key, setKey] = useState('')
+  const [showKey, setShowKey] = useState(false)
   const [remember, setRemember] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -51,8 +52,16 @@ export default function Login({ onSuccess, expired }) {
         </p>
         <label className="field">
           <span>访问密钥</span>
-          <input type="password" autoComplete="current-password" value={key} autoFocus
-            onChange={(e) => setKey(e.target.value)} aria-invalid={!!err} aria-describedby="login-err" />
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type={showKey ? 'text' : 'password'} autoComplete="current-password" value={key} autoFocus
+              style={{ flex: 1 }}
+              onChange={(e) => setKey(e.target.value)} aria-invalid={!!err} aria-describedby="login-err" />
+            <button type="button" className="btn-ghost btn-sm"
+              aria-label={showKey ? '隐藏访问密钥' : '显示访问密钥'}
+              onClick={() => setShowKey((v) => !v)}>
+              {showKey ? '隐藏' : '显示'}
+            </button>
+          </div>
         </label>
         <label className="check">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />

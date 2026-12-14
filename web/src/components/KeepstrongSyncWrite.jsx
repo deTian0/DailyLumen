@@ -31,10 +31,10 @@ export function KeepstrongSyncWrite({ health, toast, onSynced }) {
     <Card title="练练 → 复盘 md" meta="D1 · keepstrong --write · 不写库">
       <p className="muted">
         把当日练练 <strong>completed</strong> 同步进复盘 md（训练块 / 训练日 / 体重）。
-        这是<strong>写本地 md</strong>，不是上方「练练写回」那种 App 写回；入库请在下方另确认。
+        这是<strong>写本地 md</strong>，不是下方「练练写回」那种 App 写回；入库请在下方另确认。
       </p>
       <div className="inline-form">
-        <label>日期<input value={day} onChange={(e) => setDay(e.target.value)} placeholder="YYYY-MM-DD（空=今日）" /></label>
+        <label>日期<input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="同步日期" /></label>
       </div>
       <WriteFlow
         action="keepstrong-sync"

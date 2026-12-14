@@ -45,7 +45,7 @@ function ResultView({ result }) {
   )
 }
 
-export function DailyPullWrite({ health, toast }) {
+export function DailyPullWrite({ health, toast, onPulled }) {
   const [day, setDay] = useState('')
   const [last, setLast] = useState(null)
 
@@ -56,7 +56,7 @@ export function DailyPullWrite({ health, toast }) {
         仅建议<strong>夜间</strong>使用；预览零副作用，确认才打网写盘。
       </p>
       <div className="inline-form">
-        <label>日期<input value={day} onChange={(e) => setDay(e.target.value)} placeholder="YYYY-MM-DD（空=今日）" /></label>
+        <label>日期<input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="拉齐日期" /></label>
       </div>
       <WriteFlow
         action="daily-pull"
@@ -69,7 +69,7 @@ export function DailyPullWrite({ health, toast }) {
         renderPreview={PullPreview}
         confirmLabel="确认拉齐"
         canConfirm={(p) => (p.step_count || 0) > 0}
-        onDone={(r) => setLast(r)}
+        onDone={(r) => { setLast(r); onPulled?.() }}
       />
       {last && (
         <>

@@ -32,21 +32,22 @@ function HabitsPreview(p) {
   )
 }
 const TABS = [
-  { id: 'morning', label: '晨间简报', load: (s) => api.steward('morning', {}, { signal: s }) },
-  { id: 'evening', label: '夜间复盘指引', load: (s) => api.steward('evening', {}, { signal: s }) },
-  { id: 'day-help', label: '一日三步', cli: 'day-help', load: (s) => api.life('day-help', {}, { signal: s }) },
-  { id: 'week-done', label: '本周做成', cli: 'week-done', load: (s) => api.life('week-done', {}, { signal: s }) },
-  { id: 'streaks', label: '连续天数', cli: 'week（streak 段）', load: (s) => api.life('streaks', {}, { signal: s }) },
-  { id: 'steward-week', label: '周管家', cli: 'steward --slot week', load: (s) => api.steward('week', {}, { signal: s }) },
-  { id: 'body', label: '体征', load: (s) => api.life('body', {}, { signal: s }) },
-  { id: 'coach', label: '训练', load: (s) => api.life('coach', {}, { signal: s }) },
-  { id: 'nutrition', label: '营养', load: (s) => api.life('nutrition', {}, { signal: s }) },
-  { id: 'habits', label: '习惯', load: (s) => api.life('habits', {}, { signal: s }) },
-  { id: 'tutor', label: '学习', load: (s) => api.life('tutor', {}, { signal: s }) },
-  { id: 'promises', label: '承诺兑现', load: (s) => api.life('promises', {}, { signal: s }) },
-  { id: 'correlate', label: '跨维关联', load: (s) => api.life('correlate', {}, { signal: s }) },
-  { id: 'drafts', label: '候选草稿', cli: 'promise-draft / three-things-draft / improve-draft', load: (s) => api.life('day-help', {}, { signal: s }) },
+  { id: 'morning', group: '每日指引', label: '晨间简报', supportsDate: true, load: (s, d) => api.steward('morning', d ? { date: d } : {}, { signal: s }) },
+  { id: 'evening', group: '每日指引', label: '夜间复盘指引', supportsDate: true, load: (s, d) => api.steward('evening', d ? { date: d } : {}, { signal: s }) },
+  { id: 'day-help', group: '每日指引', label: '一日三步', cli: 'day-help', supportsDate: true, load: (s, d) => api.life('day-help', d ? { date: d } : {}, { signal: s }) },
+  { id: 'body', group: '身体与训练', label: '体征', load: (s) => api.life('body', {}, { signal: s }) },
+  { id: 'coach', group: '身体与训练', label: '训练', supportsDate: true, load: (s, d) => api.life('coach', d ? { date: d } : {}, { signal: s }) },
+  { id: 'nutrition', group: '身体与训练', label: '营养', supportsDate: true, load: (s, d) => api.life('nutrition', d ? { date: d } : {}, { signal: s }) },
+  { id: 'habits', group: '身体与训练', label: '习惯', supportsDate: true, load: (s, d) => api.life('habits', d ? { date: d } : {}, { signal: s }) },
+  { id: 'week-done', group: '复盘督导', label: '本周做成', cli: 'week-done', load: (s) => api.life('week-done', {}, { signal: s }) },
+  { id: 'streaks', group: '复盘督导', label: '连续天数', cli: 'week（streak 段）', load: (s) => api.life('streaks', {}, { signal: s }) },
+  { id: 'steward-week', group: '复盘督导', label: '周管家', cli: 'steward --slot week', load: (s) => api.steward('week', {}, { signal: s }) },
+  { id: 'tutor', group: '复盘督导', label: '学习', supportsDate: true, load: (s, d) => api.life('tutor', d ? { date: d } : {}, { signal: s }) },
+  { id: 'promises', group: '复盘督导', label: '承诺兑现', load: (s) => api.life('promises', {}, { signal: s }) },
+  { id: 'correlate', group: '草稿与关联', label: '跨维关联', load: (s) => api.life('correlate', {}, { signal: s }) },
+  { id: 'drafts', group: '草稿与关联', label: '候选草稿', cli: 'promise-draft / three-things-draft / improve-draft', load: () => Promise.resolve({ data: null, text: '' }) },
 ]
+const TAB_GROUPS = ['每日指引', '身体与训练', '复盘督导', '草稿与关联']
 
 const n = (v, unit = '') => (v === null || v === undefined ? '—' : `${v}${unit}`)
 const pct = (r) => (r === null || r === undefined ? '—' : `${Math.round(r * 100)}%`)
@@ -167,8 +168,9 @@ export default function Life({ toast, health }) {
     return TABS.some((t) => t.id === q) ? q : 'morning'
   }
   const [tab, setTab] = useState(initialTab)
-  const cur = TABS.find((t) => t.id === tab)
-  const res = useAsync((signal) => cur.load(signal), [tab])
+  const [pickedDate, setPickedDate] = useState('')
+  const cur = TABS.find((t) => t.id === tab) || TABS[0]
+  const res = useAsync((signal) => cur.load(signal, cur.supportsDate ? pickedDate : ''), [tab, pickedDate])
   useEffect(() => {
     const onHash = () => {
       const q = hashQuery('tab')
@@ -217,25 +219,48 @@ export default function Life({ toast, health }) {
           }
         }}
       >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`ltab-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            aria-selected={tab === t.id}
-            aria-controls="lpanel"
-            className={`tab ${tab === t.id ? 'active' : ''}`}
-            onClick={() => {
-              setTab(t.id)
-              window.history.replaceState(null, '', `#/life?tab=${t.id}`)
-            }}
-          >
-            {t.label}
-          </button>
+        {TAB_GROUPS.map((gName) => (
+          <div key={gName} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginRight: 8 }}>
+            <span className="muted" style={{ fontSize: 11, fontWeight: 600, marginRight: 2 }}>{gName}</span>
+            {TABS.filter((t) => t.group === gName).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`ltab-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                aria-selected={tab === t.id}
+                aria-controls="lpanel"
+                className={`tab ${tab === t.id ? 'active' : ''}`}
+                onClick={() => {
+                  setTab(t.id)
+                  window.history.replaceState(null, '', `#/life?tab=${t.id}`)
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
+      {cur.supportsDate && (
+        <div className="picker" style={{ marginBottom: 12 }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            查看日期
+            <input
+              type="date"
+              value={pickedDate}
+              onChange={(e) => setPickedDate(e.target.value)}
+              aria-label="选择管家查看日期"
+            />
+          </label>
+          {pickedDate && (
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setPickedDate('')}>
+              回到默认日
+            </button>
+          )}
+        </div>
+      )}
       <div role="tabpanel" id="lpanel" aria-labelledby={`ltab-${tab}`} aria-busy={res.loading}>
         {res.error ? <ErrorBox error={res.error} onRetry={res.reload} />
           : !res.data || res.loading ? <Loading />
@@ -262,7 +287,7 @@ export default function Life({ toast, health }) {
               {tab === 'coach' && (
                 <>
                   <div id="keepstrong-sync">
-                    <KeepstrongSyncWrite health={health} toast={toast} />
+                    <KeepstrongSyncWrite health={health} toast={toast} onSynced={res.reload} />
                   </div>
                   <KeepStrongWrite health={health} toast={toast} />
                   <div id="clickup-habit">
@@ -272,7 +297,7 @@ export default function Life({ toast, health }) {
               )}
               {tab === 'evening' && (
                 <div id="daily-pull">
-                  <DailyPullWrite health={health} toast={toast} />
+                  <DailyPullWrite health={health} toast={toast} onPulled={res.reload} />
                 </div>
               )}
               {tab === 'drafts' && (
@@ -291,9 +316,11 @@ export default function Life({ toast, health }) {
               {tab === 'promises' && res.data.data && (
                 <PromiseDetailList data={res.data.data} />
               )}
-              <Card title="全文" meta={`= CLI ${cur.cli || (tab === 'morning' || tab === 'evening' ? `steward --slot ${tab}` : tab)}`}>
-                <Prose source={res.data.text} />
-              </Card>
+              {res.data.text && (
+                <Card title="全文" meta={`= CLI ${cur.cli || (tab === 'morning' || tab === 'evening' ? `steward --slot ${tab}` : tab)}`}>
+                  <Prose source={res.data.text} />
+                </Card>
+              )}
             </>
           )}
       </div>

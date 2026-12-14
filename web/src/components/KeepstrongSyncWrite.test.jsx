@@ -68,7 +68,7 @@ describe('KeepstrongSyncWrite', () => {
     const toast = vi.fn()
     render(<KeepstrongSyncWrite health={WRITABLE} toast={toast} />)
 
-    expect(screen.getByText(/不是上方「练练写回」/)).toBeTruthy()
+    expect(screen.getByText(/不是下方「练练写回」/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /预览：同步复盘 md/ }))
     expect(await screen.findByText(/写入本地复盘 md/)).toBeTruthy()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/write/keepstrong-sync/plan')

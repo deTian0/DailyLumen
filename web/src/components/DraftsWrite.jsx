@@ -18,6 +18,9 @@ function DraftPreview(p) {
             </div>
           </li>
         ))}
+        {(p.candidates?.length || 0) > 12 && (
+          <li className="task muted">仅展示前 12 条（共 {p.candidates.length} 条，全部写入草稿文件）</li>
+        )}
         {!p.candidates && <li className="task muted">取数上下文骨架（排序查书仍须走 life-decision-guide 会话）</li>}
       </ul>
       <p className="hint">
@@ -32,9 +35,8 @@ export function DraftWrite({ kind, health, toast, title, desc, date: fixedDate }
   const [day, setDay] = useState(fixedDate || '')
   return (
     <Card title={title} meta="落收件箱 · 不入库">
-      <p className="muted">{desc}</p>
       <div className="inline-form">
-        <label>日期<input value={day} onChange={(e) => setDay(e.target.value)} placeholder="YYYY-MM-DD（空=今日）" /></label>
+        <label>日期<input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="草稿日期" /></label>
       </div>
       <WriteFlow
         action={kind}

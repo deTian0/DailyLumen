@@ -20,14 +20,44 @@ const DIM_NAME = {
   system_score: '系统',
 }
 
+const RANGES = [
+  { id: 0, label: '全部' },
+  { id: 7, label: '近 7 天' },
+  { id: 30, label: '近 30 天' },
+  { id: 90, label: '近 90 天' },
+]
+
+function sliceChartData(raw, days) {
+  if (!raw || !days || !Array.isArray(raw.dates) || raw.dates.length <= days) return raw
+  const start = raw.dates.length - days
+  const next = { ...raw, dates: raw.dates.slice(start) }
+  if (Array.isArray(raw.series)) {
+    next.series = raw.series.map((s) => (
+      Array.isArray(s.values) ? { ...s, values: s.values.slice(start) } : s
+    ))
+  }
+  return next
+}
+
 // W16：前端自绘图（ECharts 吃 /api/charts/{kind}.json，与 SVG 同源）
-function ChartView({ kind, label }) {
+function ChartView({ kind, label, rangeDays }) {
   const { theme } = useTheme()
   const data = useAsync((signal) => api.chartJson(kind, { signal }), [kind])
-  const option = useMemo(
-    () => (data.data ? buildChartOption(data.data, theme) : null),
-    [data.data, theme],
-  )
+  const option = useMemo(() => {
+    if (!data.data) return null
+    const sliced = sliceChartData(data.data, rangeDays)
+    const opt = buildChartOption(sliced, theme)
+    if (!opt) return null
+    const unitMap = { body: 'kg', nutrition: 'kcal', training: 'min' }
+    const u = unitMap[kind]
+    return {
+      ...opt,
+      tooltip: {
+        ...opt.tooltip,
+        valueFormatter: u ? (v) => (v == null ? '—' : `${v} ${u}`) : opt.tooltip?.valueFormatter,
+      },
+    }
+  }, [data.data, theme, rangeDays, kind])
   return (
     <div className="chart-well" aria-busy={data.loading}>
       {data.error ? (
@@ -44,10 +74,25 @@ function ChartView({ kind, label }) {
   )
 }
 
-export default function Analytics() {
+export default function Analytics({ toast }) {
   const [kind, setKind] = useState('trends')
+  const [rangeDays, setRangeDays] = useState(30)
   const stats = useAsync((signal) => api.stats({ signal }), [])
   const s = stats.data
+
+  async function downloadSvg() {
+    try {
+      const url = await api.blobUrl(api.chartPath(kind))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `dailylumen-${kind}.svg`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      toast?.('导出 SVG 失败')
+    }
+  }
+
   return (
     <>
       <header className="topbar">
@@ -69,6 +114,24 @@ export default function Analytics() {
               tone={s.history_gap_days ? 'amber' : 'green'} />
             <Stat label="库" value={`${s.db_size_kb} KB`} sub={`schema v${s.schema_version}`} />
           </section>
+          {s.history_gaps?.length > 0 && (
+            <details style={{ marginBottom: 14 }}>
+              <summary className="muted" style={{ cursor: 'pointer', fontSize: 13 }}>
+                查看 {s.history_gaps.length} 段历史缺口明细
+              </summary>
+              <ul className="task-list" style={{ marginTop: 6 }}>
+                {s.history_gaps.map((g, i) => (
+                  <li key={i} className="task">
+                    <span className="dot" aria-hidden="true" />
+                    <div className="task-body">
+                      <div className="title">{g.start || g[0]} ~ {g.end || g[1]}</div>
+                    </div>
+                    <span className="pill">{g.days ?? g[2] ?? ''} 天</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <Card title="四维分布" meta="全量历史">
             <div className="md-table" tabIndex={0} role="region" aria-label="四维分布表">
               <table>
@@ -94,19 +157,30 @@ export default function Analytics() {
 
       <Card title="图表" className="chart-card"
         actions={
-          <div className="seg" role="group" aria-label="图表类型">
-            {CHARTS.map((c) => (
-              <button key={c.id} type="button" className={`seg-btn ${kind === c.id ? 'active' : ''}`}
-                aria-pressed={kind === c.id} onClick={() => setKind(c.id)}>
-                {c.label}
-              </button>
-            ))}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <div className="seg" role="group" aria-label="时间范围">
+              {RANGES.map((r) => (
+                <button key={r.id} type="button" className={`seg-btn ${rangeDays === r.id ? 'active' : ''}`}
+                  aria-pressed={rangeDays === r.id} onClick={() => setRangeDays(r.id)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <div className="seg" role="group" aria-label="图表类型">
+              {CHARTS.map((c) => (
+                <button key={c.id} type="button" className={`seg-btn ${kind === c.id ? 'active' : ''}`}
+                  aria-pressed={kind === c.id} onClick={() => setKind(c.id)}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn-ghost btn-sm" onClick={downloadSvg}>导出 SVG</button>
           </div>
         }>
         {kind === 'trends' && (
           <p className="chart-hint">默认只显示前两条主系列；点图例可开关其余维度。</p>
         )}
-        <ChartView kind={kind} label={CHARTS.find((c) => c.id === kind).label} />
+        <ChartView kind={kind} label={CHARTS.find((c) => c.id === kind).label} rangeDays={rangeDays} />
       </Card>
     </>
   )

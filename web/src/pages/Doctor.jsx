@@ -4,49 +4,61 @@ import { Card, ErrorBox, Loading, Prose, Stat, StatusMark } from '../components/
 
 const STATUS_LABEL = { ok: '正常', warn: '注意', crit: '异常' }
 
+const DOCTOR_CTAS = {
+  habit_freshness: { href: '#/life?tab=habits&focus=habits-sync', label: '去习惯同步预览 →' },
+  not_ingested: { href: '#/reports?tab=ctx', label: '去复盘入库 →' },
+  day_ready: { href: '#/reports?tab=ctx', label: '去完成收工 →' },
+  inbox: { href: '#/reports?tab=ctx', label: '去处理收件箱 →' },
+  training_sync: { href: '#/life?tab=coach&focus=keepstrong-sync', label: '去练练同步 →' },
+}
+
 export function DoctorCards({ summary }) {
   if (!summary?.items?.length) return null
   return (
     <div className="doctor-grid" role="list" aria-label="体检分项">
-      {summary.items.map((it) => (
-        <article
-          key={it.id}
-          className={`doctor-card doctor-card-${it.status}`}
-          role="listitem"
-          data-status={it.status}
-          data-id={it.id}
-        >
-          <header className="doctor-card-head">
-            <span className="doctor-card-icon">
-              <StatusMark tone={it.status} label={STATUS_LABEL[it.status] || it.status} />
-            </span>
-            <h3 className="doctor-card-title">{it.title}</h3>
-            {it.count != null && (
-              <span className="doctor-card-count">{it.count}</span>
+      {summary.items.map((it) => {
+        const cta = it.status !== 'ok' ? DOCTOR_CTAS[it.id] : null
+        return (
+          <article
+            key={it.id}
+            className={`doctor-card doctor-card-${it.status}`}
+            role="listitem"
+            data-status={it.status}
+            data-id={it.id}
+          >
+            <header className="doctor-card-head">
+              <span className="doctor-card-icon">
+                <StatusMark tone={it.status} label={STATUS_LABEL[it.status] || it.status} />
+              </span>
+              <h3 className="doctor-card-title">{it.title}</h3>
+              {it.count != null && (
+                <span className="doctor-card-count">{it.count}</span>
+              )}
+            </header>
+            <p className="doctor-card-summary">{it.summary}</p>
+            {it.advice ? <p className="doctor-card-advice">{it.advice}</p> : null}
+            {cta && (
+              <p className="doctor-card-cta">
+                <a className="btn-ghost btn-sm" href={cta.href}>
+                  {cta.label}
+                </a>
+              </p>
             )}
-          </header>
-          <p className="doctor-card-summary">{it.summary}</p>
-          {it.advice ? <p className="doctor-card-advice">{it.advice}</p> : null}
-          {it.id === 'habit_freshness' && it.status !== 'ok' && (
-            <p className="doctor-card-cta">
-              <a className="btn-ghost btn-sm" href="#/life?tab=habits&focus=habits-sync">
-                去习惯同步预览 →
-              </a>
-            </p>
-          )}
-        </article>
-      ))}
+          </article>
+        )
+      })}
     </div>
   )
 }
 
-export default function Doctor() {
+export default function Doctor({ toast }) {
   const doc = useAsync((signal) => api.doctor({ signal }), [])
   const fuse = useAsync((signal) => api.fuse(undefined, { signal }), [])
   const errs = useAsync((signal) => api.integrationErrors({ signal }), [])
   const last = errs.data?.last
   const summary = doc.data?.summary
   const healthy = doc.data?.healthy
+  const busy = doc.loading || fuse.loading || errs.loading
   return (
     <>
       <header className="topbar">
@@ -55,8 +67,19 @@ export default function Doctor() {
           <p className="subtitle">与 CLI `doctor` / `fuse` 同源，只读</p>
         </div>
         <div className="top-actions">
-          <button type="button" className="btn-ghost" onClick={() => { doc.reload(); fuse.reload(); errs.reload() }}>
-            重新体检
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => {
+              doc.reload()
+              fuse.reload()
+              errs.reload()
+              toast?.('正在重新体检…')
+            }}
+          >
+            {busy ? '体检中…' : '重新体检'}
           </button>
         </div>
       </header>
