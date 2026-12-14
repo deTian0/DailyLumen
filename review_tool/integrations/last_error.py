@@ -154,11 +154,22 @@ def record_integration_error(
     )
 
 
+def integration_health_status(*, path: str | None = None) -> dict[str, Any]:
+    """E2：汇总各集成最近状态与熔断器快照（供 doctor 展示）。"""
+    from ._http import all_breaker_snapshots
+
+    return {
+        "last_error": read_last_error(path=path),
+        "breakers": all_breaker_snapshots(),
+    }
+
+
 __all__ = [
     "DEFAULT_LAST_ERROR_NAME",
     "HINTS",
     "default_last_error_path",
     "hint_for",
+    "integration_health_status",
     "read_last_error",
     "record_integration_error",
     "sanitize_error_record",

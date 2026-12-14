@@ -18,6 +18,78 @@ RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_WAIT_S = 60.0
 
 
+class CircuitOpenError(urllib.error.URLError):
+    """集成熔断打开：连续失败过多，暂停请求一段时间。"""
+
+    def __init__(self, name: str, retry_after_s: float):
+        super().__init__(f"集成「{name}」已熔断，{retry_after_s:.0f}s 后重试")
+        self.name = name
+        self.retry_after_s = retry_after_s
+
+
+class CircuitBreaker:
+    """线程安全轻量化熔断器（E2）：连续失败达到 threshold 次后打开 cooldown_s 秒。"""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        threshold: int = 3,
+        cooldown_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.name = name
+        self.threshold = max(1, threshold)
+        self.cooldown_s = max(1.0, cooldown_s)
+        self._clock = clock
+        self._failures = 0
+        self._open_until = 0.0
+
+    @property
+    def state(self) -> str:
+        if self._failures >= self.threshold and self._clock() < self._open_until:
+            return "open"
+        return "closed"
+
+    def before_call(self) -> None:
+        now = self._clock()
+        if self._failures >= self.threshold and now < self._open_until:
+            raise CircuitOpenError(self.name, self._open_until - now)
+
+    def record_success(self) -> None:
+        self._failures = 0
+        self._open_until = 0.0
+
+    def record_failure(self) -> None:
+        self._failures += 1
+        if self._failures >= self.threshold:
+            self._open_until = self._clock() + self.cooldown_s
+
+    def snapshot(self) -> dict[str, Any]:
+        now = self._clock()
+        rem = max(0.0, self._open_until - now) if self.state == "open" else 0.0
+        return {
+            "name": self.name,
+            "state": self.state,
+            "failures": self._failures,
+            "threshold": self.threshold,
+            "cooldown_remaining_s": round(rem, 1),
+        }
+
+
+_BREAKERS: dict[str, CircuitBreaker] = {}
+
+
+def get_breaker(name: str) -> CircuitBreaker:
+    if name not in _BREAKERS:
+        _BREAKERS[name] = CircuitBreaker(name)
+    return _BREAKERS[name]
+
+
+def all_breaker_snapshots() -> list[dict[str, Any]]:
+    return [b.snapshot() for b in _BREAKERS.values()]
+
+
 def retry_wait_seconds(
     err: urllib.error.HTTPError,
     attempt: int,
@@ -55,19 +127,29 @@ def urlopen_with_retry(
     retry_statuses: frozenset[int] = RETRYABLE_STATUSES,
     retry_network: bool = True,
     max_wait_s: float = MAX_RETRY_WAIT_S,
+    breaker: CircuitBreaker | None = None,
 ) -> bytes:
-    """执行 urllib 请求并返回响应字节；遇可重试错误按退避重试。"""
+    """执行 urllib 请求并返回响应字节；遇可重试错误按退避重试，支持熔断器。"""
     opener = urlopen or urllib.request.urlopen
+    if breaker is not None:
+        breaker.before_call()
     for attempt in range(max_retries + 1):
         try:
             with opener(req, timeout=timeout) as resp:
-                return resp.read()
+                data = resp.read()
+            if breaker is not None:
+                breaker.record_success()
+            return data
         except urllib.error.HTTPError as e:
             if e.code not in retry_statuses or attempt >= max_retries:
+                if breaker is not None:
+                    breaker.record_failure()
                 raise
             sleep(retry_wait_seconds(e, attempt, max_wait_s=max_wait_s))
         except (urllib.error.URLError, TimeoutError, http.client.IncompleteRead):
             if not retry_network or attempt >= max_retries:
+                if breaker is not None:
+                    breaker.record_failure()
                 raise
             sleep(min(0.5 * (2 ** attempt), max_wait_s))
     raise AssertionError("unreachable")  # pragma: no cover

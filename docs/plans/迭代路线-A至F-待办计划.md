@@ -65,8 +65,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 - [x] D6 导出:周报/月报导出可打印 HTML 与 PDF(优先用浏览器打印样式 + 无新增重依赖的方案;若需新增依赖须在 `pyproject` 的 optional extra 中声明)。(`b25dabb`)
 
 ## 阶段 E:可观测性与性能
-- [x] E1 结构化日志:统一日志格式(JSON 可选)、请求 ID 贯穿 API;ClickUp / DeepSeek / 微信读书 / KeepStrong 调用记录耗时与成败;日志不得包含 token 与复盘正文。
-- [ ] E2 集成健壮性:所有外部调用统一超时预算、指数退避重试、熔断(连续失败暂停一段时间);`doctor` 展示各集成最近状态(扩展 `integrations/last_error.py`);补降级测试(外部不可用时主流程仍可用)。
+- [x] E1 结构化日志:统一日志格式(JSON 可选)、请求 ID 贯穿 API;ClickUp / DeepSeek / 微信读书 / KeepStrong 调用记录耗时与成败;日志不得包含 token 与复盘正文。(`df6a733`)
+- [x] E2 集成健壮性:所有外部调用统一超时预算、指数退避重试、熔断(连续失败暂停一段时间);`doctor` 展示各集成最近状态(扩展 `integrations/last_error.py`);补降级测试(外部不可用时主流程仍可用)。
 - [ ] E3 查询性能:为 `queries.py` / `analyze.py` 热点查询建基准(用合成的 2 年数据量),检查缺失索引与 N+1;优化后给出前后耗时对比并记录到 `docs/plans/`。
 - [ ] E4 缓存与前端预算:API 响应缓存加明确失效策略(写入后失效);CI 增加 bundle 体积预算检查(首屏 JS ≤ 260 KB,echarts 块单独预算);超限则 CI 失败。
 
