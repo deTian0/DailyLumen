@@ -53,6 +53,23 @@ class TestSanitizeAndWrite(unittest.TestCase):
         self.assertNotIn("prompt", clean)
         self.assertEqual(clean["error_summary"], "mode gate")
 
+    def test_keeps_provider_model_contract_without_payload(self):
+        clean = rl.sanitize_run_record({
+            "command": "llm-vision",
+            "provider": "openai_compatible",
+            "model": "deepseek-chat",
+            "contract_version": "1.2",
+            "prompt_version": "v1.2",
+            "schema_version": "1.2",
+            "content": "敏感正文",
+            "api_key": "sk-secret",
+        })
+        self.assertEqual(clean["provider"], "openai_compatible")
+        self.assertEqual(clean["model"], "deepseek-chat")
+        self.assertEqual(clean["contract_version"], "1.2")
+        self.assertNotIn("content", clean)
+        self.assertNotIn("api_key", clean)
+
 
 if __name__ == "__main__":
     unittest.main()

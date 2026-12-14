@@ -35,6 +35,10 @@ _ALLOWED_TOP = frozenset({
     "image_count",
     "written",
     "changed",
+    # P2.4：统一接入层元数据（不含原文与密钥）
+    "provider",
+    "model",
+    "contract_version",
 })
 
 
