@@ -1,7 +1,7 @@
 // W11 / FR-I2：读图日流程 —— 选图（上传 / 收件箱）→ ① 预览字段（vision，不写盘）→ ② 写 md 数据块
 // → 串到下方 ingest 预览（先 md 后库）→ 可选：归档本次用到的收件箱图片。
 // 非 deepseek mode：整卡按钮禁用并提前说明原因（门禁在服务端同样生效）。
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { AuthImage } from './Common'
@@ -77,32 +77,71 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
   const total = uploads.length + picked.length
   const noImage = total === 0 ? '先选择至少一张截图（上传或收件箱）' : undefined
 
-  async function onFiles(e) {
-    setFileErr(null)
-    const files = Array.from(e.target.files || [])
-    e.target.value = ''
-    const bad = files.find((f) => !ACCEPT.split(',').includes(f.type) || f.size > MAX_MB * 1024 * 1024)
+  const addFiles = useCallback(async (rawFiles) => {
+    const files = Array.from(rawFiles || []).filter(Boolean)
+    if (!files.length) return
+    setFileErr('')
+    const bad = files.find((f) => !['image/png', 'image/jpeg', 'image/webp'].includes(f.type) || f.size > MAX_MB * 1024 * 1024)
     if (bad) {
-      setFileErr(`「${bad.name}」不是 PNG / JPEG / WebP，或超过 ${MAX_MB} MB`)
+      setFileErr(`「${bad.name || '剪贴板图片'}」不是 PNG / JPEG / WebP，或超过 ${MAX_MB} MB`)
       return
     }
     if (files.length + total > MAX_IMAGES) {
       setFileErr(`一次最多 ${MAX_IMAGES} 张`)
       return
     }
-    const read = await Promise.all(files.map(async (f) => ({ name: f.name, data: await readAsDataUrl(f) })))
+    const read = await Promise.all(files.map(async (f, i) => ({
+      name: f.name || `paste-${Date.now()}-${i}.png`,
+      data: await readAsDataUrl(f),
+    })))
     setUploads((u) => [...u, ...read])
+  }, [total])
+
+  async function onFiles(e) {
+    await addFiles(e.target.files)
+    e.target.value = ''
   }
 
   const togglePick = (n) => setPicked((s) => (s.includes(n) ? s.filter((x) => x !== n) : [...s, n]))
   const disabled = !!gate || health?.readonly !== false
+  const [dragging, setDragging] = useState(false)
+
+  // 支持 Ctrl+V 粘贴截图（日常投图免反复点文件框）
+  useEffect(() => {
+    if (disabled) return undefined
+    const onPaste = (e) => {
+      const items = Array.from(e.clipboardData?.items || [])
+      const imgs = items
+        .filter((it) => it.kind === 'file' && it.type.startsWith('image/'))
+        .map((it) => it.getAsFile())
+        .filter(Boolean)
+      if (imgs.length) {
+        addFiles(imgs)
+        toast?.(`已粘贴 ${imgs.length} 张截图`)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [disabled, addFiles, toast])
+
   // W12 门禁折叠：只读 / 非 deepseek 时整卡收成一行（不占大块禁用区）
   const hardGate = gateReason(health, gate)
   if (health && hardGate) return <GateLine title="读图日流程" reason={hardGate} />
 
   return (
     <>
-      <fieldset className="vision-pick" disabled={disabled}>
+      <fieldset
+        className="vision-pick"
+        disabled={disabled}
+        onDragOver={(e) => { if (!disabled) { e.preventDefault(); setDragging(true) } }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          if (!disabled) addFiles(e.dataTransfer?.files)
+        }}
+        style={dragging ? { outline: '2px dashed var(--accent-strong)', outlineOffset: 2 } : undefined}
+      >
         <legend className="visually-hidden">选择截图</legend>
         <div className="vision-row">
           <label>
@@ -115,7 +154,7 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
             ＋ 上传截图
             <input type="file" accept={ACCEPT} multiple onChange={onFiles} className="visually-hidden" />
           </label>
-          <span className="muted">已选 {total}/{MAX_IMAGES} 张 · 单张 ≤ {MAX_MB} MB</span>
+          <span className="muted">已选 {total}/{MAX_IMAGES} 张 · 支持拖拽或 Ctrl+V 粘贴（≤ {MAX_MB} MB）</span>
         </div>
         {fileErr && <p className="hint hint-warn" role="alert">{fileErr}</p>}
         {uploads.length > 0 && (

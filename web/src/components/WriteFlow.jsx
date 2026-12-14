@@ -52,15 +52,38 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
       setBusy(false)
     }
   }
+  const [remaining, setRemaining] = useState(null)
+
   const preview = () => step(async () => {
     setRes(null)
-    setPlan(await (body !== undefined ? api.writePlanBody(action, body) : api.writePlan(action, params)))
+    const p = await (body !== undefined ? api.writePlanBody(action, body) : api.writePlan(action, params))
+    setPlan(p)
+    setRemaining(Number(p?.expires_in) || 300)
   })
   // autoPreview：外部串联（如定稿完成 → 自动出 ingest 预览）时变更 key 即触发一次预览
   useEffect(() => {
     if (autoPreview && writable) preview()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPreview])
+
+  // 确认令牌倒计时 + Esc 取消打开的预览
+  useEffect(() => {
+    if (!plan) {
+      setRemaining(null)
+      return undefined
+    }
+    const iv = window.setInterval(() => {
+      setRemaining((s) => (s !== null && s > 0 ? s - 1 : 0))
+    }, 1000)
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) setPlan(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.clearInterval(iv)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [plan, busy])
   const confirm = () => step(async () => {
     let r
     try {
@@ -97,11 +120,22 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
         <div className="write-plan" role="region" aria-label={`写入预览：${act}`}>
           {renderPreview(plan.preview)}
           <p className="hint">
-            等价 CLI：<code className="cli">{plan.cli}</code> · 确认有效期 {Math.round(plan.expires_in / 60)} 分钟，仅可使用一次
+            等价 CLI：<code className="cli">{plan.cli}</code> ·{' '}
+            {remaining === 0 ? (
+              <strong className="hint-warn">确认令牌已过期，请点击「重新预览」</strong>
+            ) : (
+              <>
+                确认剩余{' '}
+                {remaining !== null
+                  ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
+                  : `${Math.round(plan.expires_in / 60)} 分钟`}
+                ，仅可使用一次
+              </>
+            )}
           </p>
           <div className="card-actions">
             {confirmable && (
-              <button type="button" className="btn-primary" onClick={confirm} disabled={busy}
+              <button type="button" className="btn-primary" onClick={confirm} disabled={busy || remaining === 0}
                 aria-label={`${confirmLabel}：${act}`}>
                 {busy ? '写入中…' : `② ${confirmLabel}`}
               </button>
@@ -115,10 +149,13 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
         </div>
       )}
       {res && (
-        <div className="banner" role="status">
-          已完成（{res.cli.split('\n')[0]}{res.cli.includes('\n') ? ' 等' : ''}）
-          {res.result?.backup && <> · 库已先备份：{res.result.backup}</>}
-          {res.result?.next && <> · 下一步：{res.result.next}</>}
+        <div className="banner" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span>
+            已完成（{res.cli.split('\n')[0]}{res.cli.includes('\n') ? ' 等' : ''}）
+            {res.result?.backup && <> · 库已先备份：{res.result.backup}</>}
+            {res.result?.next && <> · 下一步：{res.result.next}</>}
+          </span>
+          <button type="button" className="btn-ghost btn-sm" aria-label="关闭完成提示" onClick={() => setRes(null)}>×</button>
         </div>
       )}
     </section>

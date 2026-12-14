@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { hashQuery } from '../lib/route'
@@ -187,8 +187,39 @@ function IngestPreview(p) {
   )
 }
 
+function DiffPre({ text }) {
+  if (!text) return null
+  return (
+    <pre className="diff">
+      {text.split('\n').map((line, i) => {
+        const color = line.startsWith('+') && !line.startsWith('+++')
+          ? 'var(--ink-green)'
+          : line.startsWith('-') && !line.startsWith('---')
+            ? 'var(--ink-red)'
+            : undefined
+        return (
+          <div key={i} style={color ? { color } : undefined}>
+            {line || ' '}
+          </div>
+        )
+      })}
+    </pre>
+  )
+}
+
+function downloadMdText(text, filename) {
+  const blob = new Blob([text || ''], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function CtxView({ toast, health }) {
-  const ctx = useAsync((signal) => api.aiContext(undefined, { signal }), [])
+  const [pickedDate, setPickedDate] = useState('')
+  const ctx = useAsync((signal) => api.aiContext(pickedDate || undefined, { signal }), [pickedDate])
   const ai = useAsync((signal) => api.aiStatus({ signal }), [])
   // W12 复盘四步进度：取 doctor.day_ready（后端单源）；写操作后随 ingestKick 刷新
   const [ingestKick, setIngestKick] = useState(0)
@@ -196,11 +227,39 @@ function CtxView({ toast, health }) {
   const [allowDraft, setAllowDraft] = useState(false)
   if (ctx.error) return <ErrorBox error={ctx.error} onRetry={ctx.reload} />
   if (!ctx.data) return <Loading />
+  const activeDate = pickedDate || ctx.data.date
   return (
     <>
+      <div className="picker" style={{ marginBottom: 12 }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          复盘日期
+          <input
+            type="date"
+            value={activeDate}
+            onChange={(e) => setPickedDate(e.target.value)}
+            aria-label="选择复盘日期"
+          />
+        </label>
+        {pickedDate && (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setPickedDate('')}>
+            回到默认日
+          </button>
+        )}
+      </div>
       <ReviewSteps ready={doctor.data?.result?.day_ready} />
       <Card title={`复盘上下文 · ${ctx.data.date}`} meta="当日事实 / 近 7 日 / 规则关注点"
-        actions={<CopyButton text={ctx.data.markdown} toast={toast} />}>
+        actions={
+          <div style={{ display: 'flex', gap: 6 }}>
+            <CopyButton text={ctx.data.markdown} toast={toast} />
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => downloadMdText(ctx.data.markdown, `ai-context-${ctx.data.date}.md`)}
+            >
+              下载 .md
+            </button>
+          </div>
+        }>
         <div className="prose-panel">
           <Markdown source={ctx.data.markdown} />
         </div>
@@ -223,7 +282,7 @@ function CtxView({ toast, health }) {
               {p.diff_text && (
                 <details>
                   <summary>与 md 现有「七、AI」的差异</summary>
-                  <pre className="diff">{p.diff_text}</pre>
+                  <DiffPre text={p.diff_text} />
                 </details>
               )}
             </>
@@ -236,7 +295,7 @@ function CtxView({ toast, health }) {
           onDone={() => setIngestKick((k) => k + 1)}
           renderPreview={(p) => (
             p.changed
-              ? <pre className="diff">{p.side_by_side}</pre>
+              ? <DiffPre text={p.side_by_side} />
               : <p className="muted">md 无需改动（可能已定稿或尚无草稿），无需确认；可直接在下方入库。</p>
           )} />
         <WriteFlow action="ingest" body={{ date: ctx.data.date, allow_ai_draft: allowDraft }}
@@ -257,11 +316,23 @@ function CtxView({ toast, health }) {
 }
 
 export default function Reports({ toast, health }) {
-  // 支持从今日页「去复盘 →」直达（#/reports?tab=ctx）
+  // 支持从今日页「去复盘 →」直达（#/reports?tab=ctx），并与 URL hash 保持同步
   const [tab, setTab] = useState(() => {
     const t = hashQuery('tab')
     return TABS.some((x) => x.id === t) ? t : 'week'
   })
+  useEffect(() => {
+    const onHash = () => {
+      const t = hashQuery('tab')
+      if (TABS.some((x) => x.id === t)) setTab(t)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  const switchTab = (id) => {
+    setTab(id)
+    window.history.replaceState(null, '', `#/reports?tab=${id}`)
+  }
   // tablist 键盘：左右方向键切换（WAI-ARIA Tabs 模式）
   function onKey(e) {
     const i = TABS.findIndex((t) => t.id === tab)
@@ -272,7 +343,7 @@ export default function Reports({ toast, health }) {
     if (e.key === 'End') n = TABS.length - 1
     if (n === null) return
     e.preventDefault()
-    setTab(TABS[n].id)
+    switchTab(TABS[n].id)
     document.getElementById(`tab-${TABS[n].id}`)?.focus()
   }
   return (
@@ -290,7 +361,7 @@ export default function Reports({ toast, health }) {
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id}
             tabIndex={tab === t.id ? 0 : -1} aria-controls={`panel-${t.id}`}
-            className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+            className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => switchTab(t.id)}>
             {t.label}
           </button>
         ))}
