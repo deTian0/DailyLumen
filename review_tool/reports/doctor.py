@@ -808,6 +808,11 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
             score_drift_items=result["score_drift"],
         )
 
+        # B4：Markdown ↔ 数据库差异检测（只读，不自动覆盖）
+        from .md_drift import detect_md_db_drift
+
+        result["md_db_drift"] = detect_md_db_drift(conn, input_dir)
+
         # 打卡对账：库中打卡行在源 md 找不到对应文本（陈旧/重复条目）
         result["stale_tracks"] = stale_track_rows(conn)
 

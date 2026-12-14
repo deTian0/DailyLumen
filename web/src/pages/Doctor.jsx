@@ -7,6 +7,7 @@ const STATUS_LABEL = { ok: '正常', warn: '注意', crit: '异常' }
 const DOCTOR_CTAS = {
   habit_freshness: { href: '#/life?tab=habits&focus=habits-sync', label: '去习惯同步预览 →' },
   not_ingested: { href: '#/reports?tab=ctx', label: '去复盘入库 →' },
+  md_db_drift: { href: '#/reports?tab=ctx', label: '去核对并重新入库 →' },
   day_ready: { href: '#/reports?tab=ctx', label: '去完成收工 →' },
   inbox: { href: '#/reports?tab=ctx', label: '去处理收件箱 →' },
   training_sync: { href: '#/life?tab=coach&focus=keepstrong-sync', label: '去练练同步 →' },

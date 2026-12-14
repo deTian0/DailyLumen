@@ -571,6 +571,17 @@ def render(result: dict, *, encoding: str | None = None) -> str:
                 f" → `{item['fix_cmd']}`"
             )
 
+    md_drift = result.get("md_db_drift") or []
+    if md_drift:
+        L.append("")
+        L.append(f"[Markdown ↔ 数据库不一致]（只读检测，{len(md_drift)} 天）")
+        for item in md_drift[:10]:
+            fields_s = "、".join(
+                f"{d['field']}(md={d['md']} vs db={d['db']})"
+                for d in item["diffs"][:4]
+            )
+            L.append(f"  {warn} {item['date']}: {fields_s} → `{item['fix_cmd']}`")
+
     L.append("")
     L.append("-" * 52)
     # 结论与退出码共用 is_healthy —— 只有一套口径，不会出现「结论说有问题、退出码说没问题」
@@ -820,6 +831,20 @@ def summarize(result: dict) -> dict:
                  count=len(abs_f),
                  summary=f"{len(abs_f)} 维触发（长期低位不算绝对熔断态）",
                  advice="详情: python -m review_tool fuse")
+
+    md_drift = result.get("md_db_drift") or []
+    if md_drift:
+        dates_s = "、".join(it["date"] for it in md_drift[:5])
+        more = f" 等 {len(md_drift)} 天" if len(md_drift) > 5 else ""
+        _add(
+            "md_db_drift",
+            "md 与库不一致",
+            "warn",
+            count=len(md_drift),
+            summary=f"{dates_s}{more} 复盘 md 与数据库字段存在差异（只读提示，不自动覆盖）",
+            advice="确认以 md 为准后执行 `python -m review_tool ingest <路径> --overwrite`",
+            affects_health=False,
+        )
 
     ready = result.get("day_ready") or {}
     if ready:
