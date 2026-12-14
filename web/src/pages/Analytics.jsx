@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { Card, ErrorBox, Loading, Stat } from '../components/Common'
@@ -23,18 +23,17 @@ const DIM_NAME = {
 // W16：前端自绘图（ECharts 吃 /api/charts/{kind}.json，与 SVG 同源）
 function ChartView({ kind, label }) {
   const { theme } = useTheme()
-  const [st, setSt] = useState({ kind, status: 'loading', n: 0 })
-  const cur = st.kind === kind ? st : { kind, status: 'loading', n: 0 }
-  if (cur !== st) setSt(cur)
-  const data = useAsync((signal) => api.chartJson(kind, { signal }), [kind, cur.n])
-  const option = data.data ? buildChartOption(data.data, theme) : null
+  const data = useAsync((signal) => api.chartJson(kind, { signal }), [kind])
+  const option = useMemo(
+    () => (data.data ? buildChartOption(data.data, theme) : null),
+    [data.data, theme],
+  )
   return (
-    <div className="chart-well" aria-busy={cur.status === 'loading'}>
+    <div className="chart-well" aria-busy={data.loading}>
       {data.error ? (
         <div className="state state-error" role="alert">
           <div>{label}图生成失败（可能该类数据为空或库未就绪）</div>
-          <button type="button" className="btn-ghost"
-            onClick={() => setSt({ kind, status: 'loading', n: cur.n + 1 })}>重试</button>
+          <button type="button" className="btn-ghost" onClick={data.reload}>重试</button>
         </div>
       ) : !option ? (
         <Loading label={`正在生成${label}图…`} />

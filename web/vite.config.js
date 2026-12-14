@@ -12,6 +12,15 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
+            return 'echarts'
+          }
+        },
+      },
+    },
   },
   // W15：npm test（vitest run）；jsdom 模拟浏览器，测试文件与源码同目录 *.test.js(x)
   test: {

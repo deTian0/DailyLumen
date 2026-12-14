@@ -197,10 +197,41 @@ export default function Life({ toast, health }) {
           <p className="subtitle">健康 / 训练 / 营养 / 习惯 / 学习 / 承诺（与 CLI 同名命令同源；{health?.readonly === false ? '写已开启：习惯可预览后同步' : '只读'}；不计入四维评分）</p>
         </div>
       </header>
-      <div className="tabs" role="tablist" aria-label="管家领域">
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="管家领域"
+        onKeyDown={(e) => {
+          const i = TABS.findIndex((t) => t.id === tab)
+          let next = -1
+          if (e.key === 'ArrowRight') next = (i + 1) % TABS.length
+          else if (e.key === 'ArrowLeft') next = (i - 1 + TABS.length) % TABS.length
+          else if (e.key === 'Home') next = 0
+          else if (e.key === 'End') next = TABS.length - 1
+          if (next >= 0) {
+            e.preventDefault()
+            const id = TABS[next].id
+            setTab(id)
+            window.history.replaceState(null, '', `#/life?tab=${id}`)
+            document.getElementById(`ltab-${id}`)?.focus()
+          }
+        }}
+      >
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" id={`ltab-${t.id}`} aria-selected={tab === t.id}
-            aria-controls="lpanel" className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`ltab-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            aria-selected={tab === t.id}
+            aria-controls="lpanel"
+            className={`tab ${tab === t.id ? 'active' : ''}`}
+            onClick={() => {
+              setTab(t.id)
+              window.history.replaceState(null, '', `#/life?tab=${t.id}`)
+            }}
+          >
             {t.label}
           </button>
         ))}
@@ -223,7 +254,7 @@ export default function Life({ toast, health }) {
                     <Card title="同步 ClickUp 习惯" meta="写 habit_logs · 与 personal_tracks 分区">
                       <WriteFlow action="habits-sync" params={{}} health={health} toast={toast}
                         title="今日习惯同步" desc="从 ClickUp「习惯与打卡」拉今日完成态，预览后确认写入（写前自动备份库）。代勾练练健身请用上方卡（只写 ClickUp）。"
-                        renderPreview={HabitsPreview} confirmLabel="确认同步" />
+                        renderPreview={HabitsPreview} confirmLabel="确认同步" onDone={res.reload} />
                     </Card>
                   </div>
                 </>

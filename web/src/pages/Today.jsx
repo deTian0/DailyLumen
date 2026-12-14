@@ -22,9 +22,17 @@ export default function Today({ toast, health }) {
   const [refreshing, setRefreshing] = useState(false)
   const [override, setOverride] = useState(null)
   const [query, setQuery] = useState('')
-  const today = useAsync((signal) => api.today(undefined, { signal }), [])
+  const today = useAsync(
+    (signal) => api.today(undefined, { signal }),
+    [],
+    { cacheKey: `today:${day}`, ttlMs: 30_000 },
+  )
   const doctor = useAsync((signal) => api.doctor({ signal }), [])
-  const trainingDay = useAsync((signal) => api.trainingDay(undefined, { signal }), [])
+  const trainingDay = useAsync(
+    (signal) => api.trainingDay(undefined, { signal }),
+    [],
+    { cacheKey: `trainingDay:${day}`, ttlMs: 30_000 },
+  )
   const evening = useAsync((signal) => api.steward('evening', {}, { signal }), [])
   const days = useMemo(() => weekDays(day), [day])
   const weekDone = useAsync((signal) => api.done(days[0], days[6], { signal }), [days])

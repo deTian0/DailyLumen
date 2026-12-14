@@ -1,7 +1,7 @@
 // 极简 Markdown 渲染：标题 / 段落 / 引用 / 列表 / 表格 / 代码块 / 分隔线 + 行内 `code` **粗体**。
 // B7：表细胞 / 行内识别 `_md_bar`（█░）与可选 CLI（[█·]）→ CSS progressbar。
 // 直接产出 React 元素，不使用 dangerouslySetInnerHTML（报告内容来自本地文件，仍按不可信处理）。
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
 import { barPercent, parseWholeBar, splitAsciiBars } from './asciiBar'
 
 const INLINE = /(`[^`]+`|\*\*[^*]+\*\*)/g
@@ -63,7 +63,7 @@ const splitRow = (line) =>
 
 const isSep = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)
 
-export function Markdown({ source }) {
+export const Markdown = memo(function Markdown({ source }) {
   const lines = (source || '').replace(/\r\n/g, '\n').split('\n')
   const out = []
   let i = 0
@@ -169,4 +169,4 @@ export function Markdown({ source }) {
     out.push(<p key={id}>{inline(buf.join(' '), `p${id}`)}</p>)
   }
   return <div className="md">{out}</div>
-}
+})

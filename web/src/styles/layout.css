@@ -54,110 +54,9 @@
 .main:focus-within::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
 }
-@media (max-width: 900px) {
-  .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-    height: 100dvh;
-    max-height: 100dvh;
-  }
-  .sidebar {
-    position: static;
-    height: auto;
-    max-height: none;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    padding: 10px 12px;
-    gap: 8px;
-    overflow: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .sidebar .brand {
-    padding: 0;
-  }
-  /* E2 / B20：窄屏导航折叠——汉堡按钮 + aria-expanded；点项后收起（App.jsx） */
-  .nav-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 8px 12px;
-    margin-left: auto;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .nav-toggle .ico {
-    font-size: 14px;
-  }
-  .nav {
-    display: none;
-    flex-basis: 100%;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .nav.open {
-    display: flex;
-  }
-  .nav-item span.ico {
-    margin: 0;
-    width: 26px;
-    height: 26px;
-    font-size: 12px;
-  }
-  .sidebar-foot {
-    margin-top: 0;
-    margin-left: auto;
-    padding-top: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .theme-switch {
-    width: auto;
-    min-width: 148px;
-    margin-bottom: 0;
-  }
-  .env-sub {
-    display: none;
-  }
-  .main {
-    min-height: 0;
-  }
-}
-
-/* E2 / B20：汉堡按钮只在窄屏出现（宽屏恒隐） */
+/* E2 / B20：汉堡按钮只在窄屏出现（宽屏恒隐；窄屏 @media 放在基础规则之后防层叠覆盖） */
 .nav-toggle {
   display: none;
-}
-
-/* E2 / B20：更窄屏（≤640px）触控目标 ≥40px（导航 / tab / 主题切换 / 分页 / 登出） */
-@media (max-width: 640px) {
-  .nav-item {
-    min-height: 40px;
-    padding: 10px 12px;
-  }
-  .tab {
-    min-height: 40px;
-    padding: 9px 12px;
-  }
-  .theme-switch-btn {
-    min-height: 40px;
-    padding: 9px 10px;
-  }
-  .picker .btn-ghost {
-    min-height: 40px;
-    min-width: 40px;
-  }
-  .logout-btn {
-    min-height: 40px;
-  }
 }
 
 /* ---------- Sidebar（B18：轻毛玻璃，非企业宝蓝实心栏） ---------- */
@@ -271,6 +170,106 @@
 }
 .env-sub {
   color: var(--muted);
+}
+
+/* 窄屏断点置于基础侧栏规则之后，确保层叠顺序正确 */
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    max-height: none;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar .brand {
+    padding: 0;
+  }
+  .nav-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 12px;
+    margin-left: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nav-toggle .ico {
+    font-size: 14px;
+  }
+  .nav {
+    display: none;
+    flex-basis: 100%;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav.open {
+    display: flex;
+  }
+  .nav-item span.ico {
+    margin: 0;
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .sidebar-foot {
+    margin-top: 0;
+    margin-left: auto;
+    padding-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .theme-switch {
+    width: auto;
+    min-width: 148px;
+    margin-bottom: 0;
+  }
+  .env-sub {
+    display: none;
+  }
+  .main {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav-item {
+    min-height: 40px;
+    padding: 10px 12px;
+  }
+  .tab {
+    min-height: 40px;
+    padding: 9px 12px;
+  }
+  .theme-switch-btn {
+    min-height: 40px;
+    padding: 9px 10px;
+  }
+  .picker .btn-ghost {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .logout-btn {
+    min-height: 40px;
+  }
 }
 
 /* ---------- Main ---------- */

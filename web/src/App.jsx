@@ -1,14 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { UNAUTHORIZED_EVENT, api, authKey } from './lib/api'
-import { useAsync } from './lib/useAsync'
+import { invalidateAsyncCache, useAsync } from './lib/useAsync'
 import { hashPage } from './lib/route'
-import Today from './pages/Today.jsx'
-import Reports from './pages/Reports.jsx'
-import Analytics from './pages/Analytics.jsx'
-import Doctor from './pages/Doctor.jsx'
-import Life from './pages/Life.jsx'
 import Login from './pages/Login.jsx'
 import ThemeSwitcher from './components/ThemeSwitcher.jsx'
+import { Loading } from './components/Common.jsx'
+
+// 路由级代码分割：登录页与非图表页首屏不再拉取 ~600 KB 的 ECharts
+const Today = lazy(() => import('./pages/Today.jsx'))
+const Reports = lazy(() => import('./pages/Reports.jsx'))
+const Analytics = lazy(() => import('./pages/Analytics.jsx'))
+const Doctor = lazy(() => import('./pages/Doctor.jsx'))
+const Life = lazy(() => import('./pages/Life.jsx'))
+
+class PageErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false })
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="state state-error" role="alert">
+          <div>页面渲染出现异常，请重试或切换其他页面。</div>
+          <button type="button" className="btn-ghost" onClick={() => this.setState({ hasError: false })}>
+            重试
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 const NAV = [
   { id: 'today', label: '今日看板', ico: '⌂', Page: Today },
@@ -29,12 +60,15 @@ const readHash = () => {
 export default function App() {
   const [auth, setAuth] = useState(() => (authKey.get() ? 'ok' : 'login'))
   useEffect(() => {
-    const on401 = () => setAuth('expired')
+    const on401 = () => {
+      invalidateAsyncCache()
+      setAuth('expired')
+    }
     window.addEventListener(UNAUTHORIZED_EVENT, on401)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, on401)
   }, [])
   if (auth !== 'ok') return <Login expired={auth === 'expired'} onSuccess={() => setAuth('ok')} />
-  return <Shell onLogout={() => { authKey.clear(); setAuth('login') }} />
+  return <Shell onLogout={() => { invalidateAsyncCache(); authKey.clear(); setAuth('login') }} />
 }
 
 function Shell({ onLogout }) {
@@ -48,7 +82,10 @@ function Shell({ onLogout }) {
   useEffect(() => {
     const onHash = () => setPage(readHash())
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      clearTimeout(timer.current)
+    }
   }, [])
 
   const toast = useCallback((msg) => {
@@ -119,7 +156,11 @@ function Shell({ onLogout }) {
             无法连接本机服务。请在仓库根执行 <code>uv run --extra web python -m review_tool serve</code> 后刷新页面。
           </div>
         )}
-        <Page toast={toast} health={h} />
+        <PageErrorBoundary resetKey={page}>
+          <Suspense fallback={<Loading label="正在加载页面…" />}>
+            <Page toast={toast} health={h} />
+          </Suspense>
+        </PageErrorBoundary>
       </main>
 
       <div className={`toast ${toastMsg ? 'show' : ''}`} role="status" aria-live="polite">

@@ -161,15 +161,24 @@ export function todayStr(d = new Date()) {
 
 export function errText(e) {
   if (!e) return ''
+  // 这些错误码由多个上游共用（ClickUp / 练练等），优先展示后端具体中文消息
+  const preferServerMessage = new Set([
+    'writeback_failed',
+    'integration_disabled',
+    'credentials_missing',
+  ])
+  if (preferServerMessage.has(e.code) && e.message && e.message !== e.code) {
+    return e.message
+  }
   const map = {
     db_missing: '数据库尚未建立，请先在命令行执行 ingest',
     network: '无法连接本机服务，请确认 serve 正在运行',
-    integration_disabled: 'ClickUp 集成未启用（local/.env 中关闭），今日数据不可用',
-    credentials_missing: 'ClickUp 未配置凭据，今日数据不可用（在 local/.env 配置后重启 serve）',
+    integration_disabled: '集成未启用（local/.env 中关闭），数据不可用',
+    credentials_missing: '未配置上游凭据，请在 local/.env 配置后重启 serve',
     upstream_auth: '上游拒绝访问：凭据失效或权限不足（ClickUp / 练练）',
     upstream_unreachable: '上游网络不可达或超时，稍后再试',
     rate_limited: '上游限流（每分钟请求数超限），请稍后再刷新',
-    writeback_failed: '练练写回失败，请核对参数后重新预览',
+    writeback_failed: '上游写回失败，请核对参数后重新预览',
     skill_update_required: '练练要求更新 skill / 客户端后再写回',
     mode_gated: '当前 mode 不调 DeepSeek：读图 / AI 评价请改 local/.env 的 DAILYLUMEN_LLM_MODE=deepseek',
     image_too_large: '图片太大（单张上限 8 MB），请裁剪或压缩后重试',

@@ -42,12 +42,17 @@ export function EChart({ option, className, style, ariaLabel, kind }) {
   useEffect(() => {
     if (!ref.current) return
     const chart = echarts.init(ref.current, null, { renderer: 'svg' })
-    if (prefersReducedMotion()) chart.setOption({ animation: false })
     chartRef.current = chart
     const onResize = () => chart.resize()
     window.addEventListener('resize', onResize)
+    let ro = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(onResize)
+      ro.observe(ref.current)
+    }
     return () => {
       window.removeEventListener('resize', onResize)
+      if (ro) ro.disconnect()
       chart.dispose()
       chartRef.current = null
     }
@@ -55,7 +60,10 @@ export function EChart({ option, className, style, ariaLabel, kind }) {
 
   useEffect(() => {
     if (chartRef.current && option) {
-      chartRef.current.setOption(option, true)
+      const nextOption = prefersReducedMotion()
+        ? { ...option, animation: false }
+        : option
+      chartRef.current.setOption(nextOption, true)
     }
   }, [option])
 

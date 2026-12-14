@@ -22,7 +22,7 @@ function DraftPreview(p) {
       </ul>
       <p className="hint">
         将写入 <code>收件箱/{p.file}</code>（{p.bytes} 字节）。
-        {blocked && <strong className="ink-amber"> 收件箱已有同名草稿：将拒绝写入，请先归档或用 CLI --out 换目录。</strong>}
+        {blocked && <strong className="hint-warn"> 收件箱已有同名草稿：将拒绝写入，请先归档或用 CLI --out 换目录。</strong>}
       </p>
     </>
   )

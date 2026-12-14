@@ -117,8 +117,7 @@ function MonthView({ toast }) {
 }
 
 // AI 评价预览（W8）：只预览不落盘；mode≠deepseek 时按钮禁用并说明原因
-function AiPreview({ date, toast }) {
-  const st = useAsync((signal) => api.aiStatus({ signal }), [])
+function AiPreview({ date, toast, ai }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState(null)
   const [err, setErr] = useState(null)
@@ -133,9 +132,9 @@ function AiPreview({ date, toast }) {
       setBusy(false)
     }
   }
-  const allowed = st.data?.allowed
+  const allowed = ai?.allowed
   return (
-    <Card title="AI 评价预览" meta={st.data ? `mode=${st.data.mode}` : ''}
+    <Card title="AI 评价预览" meta={ai ? `mode=${ai.mode}` : ''}
       actions={
         <button type="button" className="btn-ghost" onClick={run} disabled={!allowed || busy}
           aria-busy={busy} aria-describedby="ai-gate-note">
@@ -143,8 +142,8 @@ function AiPreview({ date, toast }) {
         </button>
       }>
       <p id="ai-gate-note" className="hint">
-        {st.data && !allowed
-          ? st.data.reason
+        {ai && !allowed
+          ? ai.reason
           : '调用 DeepSeek 生成「七、AI 评价与建议」草稿，仅预览，不写 md、不写库；确认后用下方 CLI 落盘。'}
       </p>
       {err && <ErrorBox error={err} onRetry={allowed ? run : undefined} />}
@@ -206,7 +205,7 @@ function CtxView({ toast, health }) {
           <Markdown source={ctx.data.markdown} />
         </div>
       </Card>
-      <AiPreview date={ctx.data.date} toast={toast} />
+      <AiPreview date={ctx.data.date} toast={toast} ai={ai.data} />
       <Card title="读图写入数据块" meta="截图 → 预览字段 → 写 md（不写库）→ 定稿 → 入库">
         <VisionDay date={ctx.data.date} health={health} toast={toast} ai={ai.data}
           onWritten={() => { ctx.reload(); setIngestKick((k) => k + 1) }} />
@@ -217,6 +216,7 @@ function CtxView({ toast, health }) {
           desc="重新生成一次草稿并预览差异；确认后写入 md，带「草稿 / 待人审」标记（ingest 默认跳过）。"
           confirmLabel="确认写入草稿"
           blockedReason={ai.data && !ai.data.allowed ? ai.data.reason : undefined}
+          onDone={() => { ctx.reload(); setIngestKick((k) => k + 1) }}
           renderPreview={(p) => (
             <>
               <Markdown source={p.section} />
@@ -245,6 +245,7 @@ function CtxView({ toast, health }) {
           desc="把该日复盘 md 解析入库（仅限 local/每日复盘/ 内，一次一个文件）；写库前自动备份，写后回读。"
           confirmLabel="确认入库"
           canConfirm={(p) => !p.will_skip}
+          onDone={() => { ctx.reload(); setIngestKick((k) => k + 1) }}
           renderPreview={IngestPreview} />
         <label className="check">
           <input type="checkbox" checked={allowDraft} onChange={(e) => setAllowDraft(e.target.checked)} />
