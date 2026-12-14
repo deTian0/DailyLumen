@@ -46,7 +46,9 @@ export function useAsync(fn, deps, opts = {}) {
   const seq = useRef(0)
   const ctrlRef = useRef(null)
   const fnRef = useRef(fn)
-  fnRef.current = fn
+  useEffect(() => {
+    fnRef.current = fn
+  })
 
   const execute = useCallback((bypassCache = false) => {
     if (!bypassCache) {
@@ -73,15 +75,16 @@ export function useAsync(fn, deps, opts = {}) {
         if (id === seq.current) setState((s) => ({ loading: false, error, data: s.data }))
       },
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, cacheKey, ttlMs])
+  }, [cacheKey, ttlMs])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     execute(false)
     return () => {
       if (ctrlRef.current) ctrlRef.current.abort()
     }
-  }, [execute])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [execute, ...deps])
 
   const reload = useCallback(() => execute(true), [execute])
   return { ...state, reload }

@@ -6,7 +6,7 @@ import { DraftWrite } from './DraftsWrite'
 const health = { readonly: false }
 
 function mockFetch(planBody, confirmBody) {
-  return vi.fn((url, opts) => {
+  return vi.fn((url, _opts) => {
     if (url.includes('/plan')) {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(planBody) })
     }

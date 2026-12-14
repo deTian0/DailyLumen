@@ -52,7 +52,7 @@ export function parseWholeBar(text) {
  */
 export function splitAsciiBars(text) {
   const s = String(text ?? '')
-  if (!s || !/[█░\[]/.test(s)) return [{ type: 'text', text: s }]
+  if (!s || !/[█░[]/.test(s)) return [{ type: 'text', text: s }]
 
   const parts = []
   let last = 0

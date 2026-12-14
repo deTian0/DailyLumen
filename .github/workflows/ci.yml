@@ -143,6 +143,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: 安装前端依赖
         run: npm ci
+      - name: ESLint 检查
+        run: npm run lint
       - name: 运行 Vitest 单测
         run: npm test
       - name: 校验生产构建

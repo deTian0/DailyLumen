@@ -1,7 +1,7 @@
 // E1 / FR-K3：候选草稿落收件箱（promise / three-things / improve）。
 // 红线：草稿不入库（ingest 跳过收件箱）；不做 Web 端勾选回填 —— 回填复盘 md 仍在 md / 会话完成。
 import { useState } from 'react'
-import { Card, StatusMark } from './Common'
+import { Card } from './Common'
 import { WriteFlow } from './WriteFlow'
 
 function DraftPreview(p) {

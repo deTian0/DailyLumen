@@ -62,16 +62,15 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
   })
   // autoPreview：外部串联（如定稿完成 → 自动出 ingest 预览）时变更 key 即触发一次预览
   useEffect(() => {
-    if (autoPreview && writable) preview()
+    if (autoPreview && writable) {
+      Promise.resolve().then(() => preview())
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPreview])
 
   // 确认令牌倒计时 + Esc 取消打开的预览
   useEffect(() => {
-    if (!plan) {
-      setRemaining(null)
-      return undefined
-    }
+    if (!plan) return undefined
     const iv = window.setInterval(() => {
       setRemaining((s) => (s !== null && s > 0 ? s - 1 : 0))
     }, 1000)
