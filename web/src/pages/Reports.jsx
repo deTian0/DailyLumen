@@ -66,6 +66,9 @@ function ReportBody({ rep, toast, mdPath }) {
           <div className="card-actions">
             <CopyButton text={rep.data.markdown} toast={toast} />
             <DownloadButton path={mdPath} filename={rep.data.filename} toast={toast} />
+            <button type="button" className="btn-ghost btn-sm" onClick={() => window.print()}>
+              打印 / 导出 PDF
+            </button>
           </div>
         }>
         <div className="prose-panel">

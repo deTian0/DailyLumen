@@ -386,6 +386,25 @@
     animation-duration: 2.4s;
   }
 }
+
+@media print {
+  .sidebar, .topbar, .toolbar, .card-actions, .top-actions, .toast, .skip-link {
+    display: none !important;
+  }
+  .shell {
+    display: block !important;
+  }
+  .main {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .card {
+    box-shadow: none !important;
+    border-color: var(--border) !important;
+    break-inside: avoid;
+  }
+}
 .btn-ghost {
   border: 1px solid var(--border);
   cursor: pointer;
