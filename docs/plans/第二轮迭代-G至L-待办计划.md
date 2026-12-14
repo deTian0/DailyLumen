@@ -383,11 +383,11 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 ## B1. 地基(无业务风险,先做)
 - [x] **P0.1 `core/records.py`**(对应 I2.2)。新增 `SourceKind`、`Record`、`Confidence` 约束;测试:不可变性、字段校验。前置:无。 (`9f0c211`)
 - [x] **P0.2 `core/vision_templates.py`**(I1.1)。声明 `FieldSpec/TemplateSpec`,常量 `MI_SLEEP_DAY`、`SCREEN_TIME_DAY`、`SCREEN_TIME_APP_LIST`;字段表严格按 §2;保持 `llm_contract.KIND_FIELD_ALLOWLIST` 兼容(加测试断言旧键不变)。前置:P0.1。 (`a73e34b`)
-- [ ] **P0.3 `core/vision_parse.py`**(I1.1/I1.3)。纯函数:`parse_duration_cn("6小时4分钟")→6.0667`、`parse_duration_cn("2小时")`、`parse_hhmm`、`complete_year(month, day, shot_date)`、`normalize_model_json(raw, template)→list[Record]`。测试:全部样例文案变体、跨年(1 月截 12 月日期)、缺分钟/缺小时、全角/半角、异常输入。前置:P0.1–P0.2。
-- [ ] **P0.4 `core/vision_validate.py`**(I1.3)。`validate_records`:范围、顶部总时长=全天睡眠总时长、`awake_count==0` 与图例一致、睡眠日期不晚于截图日、`partial` 判定(应用列表页或截图当日时间早于 20:00 的屏幕使用)、`suspicious` 阈值;输出 `ValidationReport`。测试参数化覆盖 ok/warn/reject 每条规则;目标覆盖率 ≥95%。前置:P0.2–P0.3。
+- [x] **P0.3 `core/vision_parse.py`**(I1.1/I1.3)。纯函数:`parse_duration_cn("6小时4分钟")→6.0667`、`parse_duration_cn("2小时")`、`parse_hhmm`、`complete_year(month, day, shot_date)`、`normalize_model_json(raw, template)→list[Record]`。测试:全部样例文案变体、跨年(1 月截 12 月日期)、缺分钟/缺小时、全角/半角、异常输入。前置:P0.1–P0.2。 (`4064dec`)
+- [x] **P0.4 `core/vision_validate.py`**(I1.3)。`validate_records`:范围、顶部总时长=全天睡眠总时长、`awake_count==0` 与图例一致、睡眠日期不晚于截图日、`partial` 判定(应用列表页或截图当日时间早于 20:00 的屏幕使用)、`suspicious` 阈值;输出 `ValidationReport`。测试参数化覆盖 ok/warn/reject 每条规则;目标覆盖率 ≥95%。前置:P0.2–P0.3。 (`3b8b0df`)
 - [x] **P0.5 `core/source_priority.py`**(I2.5)。`merge(existing, incoming, priority)→(chosen, history)`;测试:三来源排列组合、同来源后写覆盖、保留被覆盖历史。前置:P0.1。 (`dc8893d`)
 - [x] **P0.6 `core/privacy_redact.py`**(L1)。`redact(text, rules)`:手机号/邮箱/身份证号正则、词表替换、数值模糊化(按位数取整);幂等且可逆映射**不**保留;测试含中文边界与误伤用例。前置:无。 (`7ed2d3b`)
-- [x] **P0.7 `core/app_category.py`**(I3.1)。`categorize(app_name, mapping)→category`,未命中返回 `"其它"`;映射由调用方传入。前置:无。
+- [x] **P0.7 `core/app_category.py`**(I3.1)。`categorize(app_name, mapping)→category`,未命中返回 `"其它"`;映射由调用方传入。前置:无。 (`55f9279`)
 
 ## B2. 数据层(迁移,务必先备份)
 - [ ] **P1.1 迁移 004/005/006**(I2.6/I3.1)。改 `schema.sql`、`schema_defs.py`、`migrations/registry.py`;测试 `test_migrations_004_plus.py`:从 `reviews.example.db` 升级成功、`integrity_check`、重复执行幂等、`--dry-run` 不改库。前置:无(与 P0 并行)。
