@@ -200,8 +200,11 @@ def sync_all(*, db_path: str | None = None, input_dir: str | None = None,
         if apply:
             if sync_file(path, scores):
                 changed.append(date)
-        elif render(path, scores) != open(path, encoding="utf-8").read():
-            changed.append(date)
+        elif apply is False:
+            with open(path, encoding="utf-8") as f:
+                existing = f.read()
+            if render(path, scores) != existing:
+                changed.append(date)
     return {"changed": changed, "skipped": skipped, "total": len(by_date)}
 
 

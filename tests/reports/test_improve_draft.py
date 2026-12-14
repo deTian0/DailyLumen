@@ -81,7 +81,8 @@ class TestMain(unittest.TestCase):
         self.assertEqual(rc, 0)
         path = os.path.join(out_dir, "改进点候选-2026-11-03.md")
         self.assertTrue(os.path.isfile(path))
-        body = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            body = f.read()
         self.assertIn("不入库", body)
         self.assertIn("书条目", body)
         self.assertIn("三、一个改进点", body)

@@ -39,9 +39,16 @@ target-version = "py310"
 exclude = [".workbuddy", "exports"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B"]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM115"]
 # E501 行长由 formatter 兜底；中文注释/文案按字符宽度计行，不宜硬卡
 ignore = ["E501", "B008"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["review_tool/core", "review_tool/storage"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = false
 
 [dependency-groups]
 dev = [

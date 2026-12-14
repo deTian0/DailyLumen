@@ -48,7 +48,9 @@ def sync_dates(*, dates: set[str] | None = None, db_path: str | None = None,
                 changed.append(date)
         else:
             from ..pipeline.sync_docs import render as render_md
-            if render_md(path, scores) != open(path, encoding="utf-8").read():
+            with open(path, encoding="utf-8") as f:
+                existing = f.read()
+            if render_md(path, scores) != existing:
                 changed.append(date)
     return {"changed": changed, "skipped": skipped,
             "total": len(dates) if dates is not None else len(by_date)}

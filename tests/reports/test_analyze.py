@@ -124,9 +124,7 @@ class TestDerivedExercise(_DB):
 
 class TestCompleteness(_DB):
     def test_full_row_is_complete(self):
-        row = {c: 1 for c in ("training_day", "sleep_h", "sleep_quality", "bedtime",
-                              "exercise_min", "diet_kcal", "phone_h", "deepwork_h",
-                              "learn_h", "life_h")}
+        row = dict.fromkeys(("training_day", "sleep_h", "sleep_quality", "bedtime", "exercise_min", "diet_kcal", "phone_h", "deepwork_h", "learn_h", "life_h"), 1)
         row["date"] = "2026-09-07"
         upsert(self.conn, row)
         self.conn.commit()

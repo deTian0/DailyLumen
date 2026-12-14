@@ -337,7 +337,7 @@ def collect(
         else:
             r.pop("clickup", None)
 
-    counts = {k: 0 for k in STATUS_LABELS}
+    counts = dict.fromkeys(STATUS_LABELS, 0)
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
 

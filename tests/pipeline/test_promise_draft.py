@@ -108,7 +108,8 @@ class TestMain(unittest.TestCase):
         self.assertEqual(rc, 0)
         out = os.path.join(self.tmp, "明日候选-2026-10-23.md")
         self.assertTrue(os.path.isfile(out))
-        self.assertIn("阅读 30min", open(out, encoding="utf-8").read())
+        with open(out, encoding="utf-8") as f:
+            self.assertIn("阅读 30min", f.read())
 
     def test_missing_creds_rc_2(self):
         from review_tool.pipeline.clickup import CredError

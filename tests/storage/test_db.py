@@ -64,7 +64,7 @@ class TestUpsert(unittest.TestCase):
 
     def test_all_columns_present(self):
         # 写入全 None 的行不应报错（CHECK 允许 NULL）
-        row = {c: None for c in COLUMNS}
+        row = dict.fromkeys(COLUMNS)
         row["date"] = "2026-08-08"
         upsert(self.conn, row)
         self.conn.commit()

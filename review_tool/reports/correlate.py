@@ -100,7 +100,7 @@ def _aligned_series(conn, month: int | None = None) -> dict[str, dict[str, float
         d = r["date"]
         w = None if r["weight_kg"] is None else float(r["weight_kg"])
         if d not in by_date:
-            row_map = {c: None for c in cols}
+            row_map = dict.fromkeys(cols)
             row_map["weight_kg"] = w
             by_date[d] = row_map
         else:

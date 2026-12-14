@@ -131,7 +131,7 @@ class TestClientChatMock(unittest.TestCase):
             captured["url"] = req.full_url
             captured["method"] = req.get_method()
             captured["timeout"] = timeout
-            captured["headers"] = {k: v for k, v in req.header_items()}
+            captured["headers"] = dict(req.header_items())
             captured["body"] = json.loads(req.data.decode("utf-8"))
             return _FakeResp({
                 "choices": [{"message": {"role": "assistant", "content": "ok"}}],

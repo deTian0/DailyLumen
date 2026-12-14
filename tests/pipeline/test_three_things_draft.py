@@ -90,8 +90,10 @@ class TestSeparateFromPromiseDraft(unittest.TestCase):
         day = "2026-11-03"
         p1 = os.path.join(tmp, f"{promise_draft.INBOX_PREFIX}-{day}.md")
         p2 = os.path.join(tmp, f"{three_things_draft.INBOX_PREFIX}-{day}.md")
-        open(p1, "w", encoding="utf-8", newline="\n").write("a\n")
-        open(p2, "w", encoding="utf-8", newline="\n").write("b\n")
+        with open(p1, "w", encoding="utf-8", newline="\n") as f:
+            f.write("a\n")
+        with open(p2, "w", encoding="utf-8", newline="\n") as f:
+            f.write("b\n")
         self.assertTrue(os.path.isfile(p1))
         self.assertTrue(os.path.isfile(p2))
         self.assertNotEqual(p1, p2)
@@ -109,8 +111,10 @@ class TestNotIngested(unittest.TestCase):
         os.makedirs(review)
         draft = os.path.join(inbox, "三件事候选-2026-11-03.md")
         real = os.path.join(review, "2026-11-03.md")
-        open(draft, "w", encoding="utf-8", newline="\n").write("# draft\n")
-        open(real, "w", encoding="utf-8", newline="\n").write("# real\n")
+        with open(draft, "w", encoding="utf-8", newline="\n") as f:
+            f.write("# draft\n")
+        with open(real, "w", encoding="utf-8", newline="\n") as f:
+            f.write("# real\n")
         names = [os.path.basename(p) for p in iter_markdown(tmp)]
         self.assertIn("2026-11-03.md", names)
         self.assertNotIn("三件事候选-2026-11-03.md", names)
@@ -150,7 +154,8 @@ class TestMain(unittest.TestCase):
         self.assertEqual(rc, 0)
         out = os.path.join(self.tmp, "三件事候选-2026-11-03.md")
         self.assertTrue(os.path.isfile(out))
-        body = open(out, encoding="utf-8").read()
+        with open(out, encoding="utf-8") as f:
+            body = f.read()
         self.assertIn("方案提交", body)
         self.assertIn("不入库", body)
 
