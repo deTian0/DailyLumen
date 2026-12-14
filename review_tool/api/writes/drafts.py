@@ -29,33 +29,17 @@ def _draft_path(kind: str, day: str) -> str:
 
 
 def _load_creds(env):
-    """ClickUp 凭据（与 clickup 域同款错误映射）。"""
-    from ...integrations.clickup import CredError
-    from ...integrations.flags import IntegrationDisabled, require_enabled
-    from ...pipeline import clickup as cu
+    """ClickUp 凭据（复用 clickup_queries 同款错误映射）。"""
+    from ..clickup_queries import _creds
 
-    try:
-        require_enabled("clickup")
-    except IntegrationDisabled as e:
-        raise QueryError(503, "integration_disabled", str(e)) from e
-    try:
-        return cu.load_creds(env=env)
-    except CredError as e:
-        raise QueryError(503, "credentials_missing", str(e)) from e
+    return _creds(env)
 
 
 def _map_fetch_error(e: Exception) -> QueryError:
-    """ClickUp 取数失败 → 结构化错误（对齐 writes/clickup.py 口径）。"""
-    import urllib.error
+    """ClickUp 取数失败 → 结构化错误（复用 clickup_queries.map_clickup_error）。"""
+    from ..clickup_queries import map_clickup_error
 
-    code = getattr(e, "code", None)
-    if str(code) == "429":
-        return QueryError(429, "rate_limited", "ClickUp 限流，请稍后再试")
-    if str(code) in ("401", "403"):
-        return QueryError(502, "upstream_auth", "ClickUp 凭据失效或权限不足")
-    if isinstance(e, (urllib.error.URLError, TimeoutError)):
-        return QueryError(504, "upstream_unreachable", "ClickUp 网络不可达或超时")
-    return QueryError(502, "upstream_error", f"ClickUp 取数失败：{e}")
+    return map_clickup_error(e, action="ClickUp 取数")
 
 
 def _plan_clickup_draft(
@@ -146,14 +130,17 @@ def _finish_plan(
 
 
 def _apply_draft(p: dict[str, Any]) -> dict[str, Any]:
-    """确认：把预览冻结的文本写入收件箱（写后回读）。"""
+    """确认：把预览冻结的文本原子独占写入收件箱（写后回读）。"""
     path, text = p["path"], p["text"]
-    if os.path.isfile(path):
-        raise QueryError(422, "draft_exists",
-                         "收件箱已有同名草稿，不覆盖；请先归档或用 CLI --out 换目录")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    try:
+        with open(path, "x", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    except FileExistsError as e:
+        raise QueryError(
+            422, "draft_exists",
+            "收件箱已有同名草稿，不覆盖；请先归档或用 CLI --out 换目录",
+        ) from e
     with open(path, encoding="utf-8") as f:
         got = f.read()
     if got != text:

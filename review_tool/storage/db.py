@@ -1389,3 +1389,23 @@ def count_clickup_days(conn: sqlite3.Connection) -> int:
     """有 ClickUp 完成记录的不同日期数。"""
     row = conn.execute("SELECT COUNT(DISTINCT date) FROM clickup_done").fetchone()
     return int(row[0]) if row and row[0] else 0
+
+
+def fetch_by_date(conn: sqlite3.Connection, date_str: str):
+    """按主键查单日复盘行（避免全表 fetch_all 过滤）。"""
+    return conn.execute(
+        "SELECT * FROM daily_reviews WHERE date = ?", (date_str,)
+    ).fetchone()
+
+
+def backup_database(src_path: str, dst_path: str) -> None:
+    """使用 SQLite 在线备份 API（WAL 安全）把 src_path 备份到 dst_path。"""
+    src = sqlite3.connect(src_path)
+    try:
+        dst = sqlite3.connect(dst_path)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()

@@ -134,7 +134,7 @@ def _apply_keepstrong_sync(p: dict[str, Any]) -> dict[str, Any]:
             dry_run=False,
         )
     except OSError as e:
-        raise QueryError(500, "write_failed", f"写复盘 md 失败：{e}") from e
+        raise QueryError(500, "write_failed", "写复盘 md 失败，请检查文件权限或是否被占用") from e
 
     return {
         "written": bool(summary.get("changed")),

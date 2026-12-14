@@ -106,6 +106,7 @@ def ingest_path(
     overwrite: bool = False,
     prune_tracks: bool = False,
     allow_ai_draft: bool = False,
+    log=None,
     _commit: bool = True,
     _rebuild_queue: bool = True,
 ) -> dict | None:
@@ -121,14 +122,15 @@ def ingest_path(
     ``allow_ai_draft``：默认 False。含「草稿 / 待人审」等标记时跳过，
     避免 LLM 未人审内容被误 ingest；True 时强制入库。
     """
+    _emit = log or print
     try:
         with open(path, encoding="utf-8") as f:
             raw_md = f.read()
     except OSError as e:
-        print(f"  [跳过] {os.path.basename(path)}: 无法读取 ({e})")
+        _emit(f"  [跳过] {os.path.basename(path)}: 无法读取 ({e})")
         return None
     if is_ai_draft_pending(raw_md) and not allow_ai_draft:
-        print(
+        _emit(
             f"  [跳过·未定稿] {os.path.basename(path)}: 含 AI 草稿/待人审标记；"
             "人审去掉标记后再 ingest，或加 --allow-ai-draft"
         )
@@ -136,7 +138,7 @@ def ingest_path(
     row = parse_text(raw_md)
     row["raw_path"] = path
     if not row.get("date"):
-        print(f"  [跳过] {os.path.basename(path)}: 未解析到日期")
+        _emit(f"  [跳过] {os.path.basename(path)}: 未解析到日期")
         return None
     # 训练日兜底（缺失才填，不覆盖手填）
     fill_training_day(row)
@@ -157,7 +159,7 @@ def ingest_path(
         stale = prune_personal_tracks(conn, row["date"], {t[1] for t in tracks})
         if stale:
             row["_pruned_tracks"] = stale
-            print(f"  [打卡对账] {row['date']} 删除 {len(stale)} 条源 md 已无的陈旧打卡: "
+            _emit(f"  [打卡对账] {row['date']} 删除 {len(stale)} 条源 md 已无的陈旧打卡: "
                   + ", ".join(stale))
     # 体征侧车 → body_metrics（不写 daily_reviews；独立指标区，不参与四维）
     body = row.get("_body_metrics")

@@ -43,16 +43,29 @@ def plan_daily_pull(
     )
 
 
-@register("daily_pull")
-def _apply_daily_pull(p: dict[str, Any]) -> dict[str, Any]:
+@register("daily_pull", needs=("db_path", "backup_dir"))
+def _apply_daily_pull(
+    p: dict[str, Any],
+    *,
+    db_path: str | None = None,
+    backup_dir: str | None = None,
+) -> dict[str, Any]:
     """确认：跑与 CLI --apply 同源的三步；结构化回报。"""
+    import os
+
+    from ...config import DB_PATH
     from ...pipeline.daily_pull import run_steps
+    from .base import backup_db
 
     day = p["date"]
+    target_db = os.path.abspath(db_path or DB_PATH)
+    backup_name: str | None = None
+    if os.path.isfile(target_db):
+        backup_name = os.path.basename(backup_db(target_db, backup_dir))
     try:
         outcome = run_steps(day)
     except Exception as e:  # noqa: BLE001 — 编排层意外错误
-        raise QueryError(500, "daily_pull_failed", f"daily-pull 执行失败：{e}") from e
+        raise QueryError(500, "daily_pull_failed", "daily-pull 执行失败，请查看服务端日志或改用 CLI 排查") from e
 
     return {
         "date": day,
@@ -60,6 +73,7 @@ def _apply_daily_pull(p: dict[str, Any]) -> dict[str, Any]:
         "failed": outcome["failed"],
         "failures": outcome["failures"],
         "steps": outcome["steps"],
+        "backup": backup_name,
         "db_changed": True,  # 习惯快照 / ingest 可能写库（即使某步失败也可能已部分写入）
         "next": (
             "全部完成。若当晚还改了手填字段，另跑 finalize --apply 收口分数。"

@@ -96,9 +96,11 @@ def week_report(conn, year: int | None = None, week: int | None = None) -> dict[
     from ..reports.analyze import collect, render_week_md, week_highlights
 
     y, wk = resolve_week(conn, year, week)
-    md = render_week_md(conn, wk)
     summary = collect(conn, "iso_week=?", (wk,), f"ISO 周 {wk}")
-    if md is None or summary is None:
+    if summary is None:
+        raise QueryError(404, "no_data", f"ISO 第 {wk} 周暂无数据")
+    md = render_week_md(conn, wk, summary=summary)
+    if md is None:
         raise QueryError(404, "no_data", f"ISO 第 {wk} 周暂无数据")
     summary["highlights"] = week_highlights(conn, wk)
     return {"year": y, "week": wk, "markdown": md, "summary": summary,
@@ -136,9 +138,11 @@ def month_report(conn, month: int | None = None) -> dict[str, Any]:
     from ..reports.analyze import collect, render_month_md
 
     mon = resolve_month(conn, month)
-    md = render_month_md(conn, mon)
     summary = collect(conn, "month=?", (mon,), f"月份 {mon}")
-    if md is None or summary is None:
+    if summary is None:
+        raise QueryError(404, "no_data", f"月份 {mon} 暂无数据")
+    md = render_month_md(conn, mon, summary=summary)
+    if md is None:
         raise QueryError(404, "no_data", f"月份 {mon} 暂无数据")
     return {"month": mon, "markdown": md, "summary": summary,
             "filename": f"月总结-{mon}.md"}

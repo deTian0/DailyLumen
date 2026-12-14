@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import threading
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -81,8 +83,12 @@ def create_app(
         带同值 key，空串等同「全部拒绝」。``None`` 仅供单元测试构造无鉴权实例——
         ``serve`` 未配置 key 时拒绝启动，生产路径永远传非空值。
     """
-    dist = os.path.abspath(dist_dir or DEFAULT_DIST_DIR)
+    dist = os.path.realpath(dist_dir or DEFAULT_DIST_DIR)
     hosts = frozenset(h.lower() for h in (allowed_hosts or LOOPBACK_HOSTS))
+
+    # 轻量按 IP 统计 401 失败次数（60 秒窗口最多 20 次，防暴力猜测 key）
+    auth_fail_lock = threading.Lock()
+    auth_fails: dict[str, list[float]] = {}
 
     app = FastAPI(title="DailyLumen 看板 API", docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
     app.state.write_enabled = write_enabled
@@ -98,11 +104,27 @@ def create_app(
             if origin is not None and _host_of(urlsplit(origin).netloc) not in hosts:
                 return _error(403, "bad_origin", "不允许的跨站来源")
         if web_key is not None and requires_key(request.url.path):
+            ip = (request.client.host if request.client else "") or "local"
+            now = time.monotonic()
+            with auth_fail_lock:
+                recent = [t for t in auth_fails.get(ip, []) if now - t < 60.0]
+                if len(recent) >= 20:
+                    auth_fails[ip] = recent
+                    return _error(429, "auth_rate_limited", "鉴权失败次数过多，请 1 分钟后再试")
+                auth_fails[ip] = recent
             if not key_matches(extract_key(request.headers), web_key):
+                with auth_fail_lock:
+                    auth_fails.setdefault(ip, []).append(now)
                 resp = _error(401, "unauthorized", "需要访问密钥：请在登录页输入 DAILYLUMEN_WEB_KEY")
                 resp.headers["WWW-Authenticate"] = "Bearer"
                 return resp
-        return await call_next(request)
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path.startswith("/assets/"):
+            resp.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        return resp
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_exc(_req: Request, exc: StarletteHTTPException):
@@ -153,10 +175,14 @@ def create_app(
         if not os.path.isfile(index):
             return HTMLResponse(_NO_DIST_HTML, status_code=503)
         if path:
-            candidate = os.path.abspath(os.path.join(dist, path))
-            # 防路径穿越：必须仍在 dist 内
-            if os.path.commonpath([dist, candidate]) == dist and os.path.isfile(candidate):
+            candidate = os.path.realpath(os.path.join(dist, path))
+            # 防路径穿越与符号链接逃逸：必须仍在 dist 内
+            try:
+                inside = os.path.commonpath([dist, candidate]) == dist
+            except ValueError:
+                inside = False
+            if inside and os.path.isfile(candidate):
                 return FileResponse(candidate)
-        return FileResponse(index)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
     return app

@@ -21,7 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import write_ops as wo
 from .queries import readonly
@@ -58,14 +58,14 @@ class IngestIn(BaseModel):
 
 class UploadIn(BaseModel):
     name: str | None = None
-    data: str  # base64 或 data URL；服务端按文件头判类型、限大小
+    data: str = Field(..., max_length=12_000_000)  # base64 或 data URL；服务端按文件头判类型、限大小
 
 
 class VisionIn(BaseModel):
     date: str
     kind: str = "auto"
-    uploads: list[UploadIn] = []
-    inbox: list[str] = []
+    uploads: list[UploadIn] = Field(default_factory=list, max_length=6)
+    inbox: list[str] = Field(default_factory=list, max_length=20)
 
 
 class InboxArchiveIn(BaseModel):

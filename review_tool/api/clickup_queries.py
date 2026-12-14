@@ -58,6 +58,21 @@ def _creds(env=None) -> tuple[str, str | None]:
         raise QueryError(503, "credentials_missing", str(e)) from e
 
 
+def map_clickup_error(e: Exception, *, action: str = "ClickUp 请求") -> QueryError:
+    """统一 ClickUp 上游网络 / HTTP 错误映射（避免各写模块遗漏 429/401/403）。"""
+    if isinstance(e, urllib.error.HTTPError):
+        code = getattr(e, "code", None)
+        if code == 429:
+            return QueryError(429, "rate_limited", "ClickUp 限流（每分钟请求数超限），请稍后再试")
+        if code in (401, 403):
+            msg = f"ClickUp 拒绝访问（HTTP {code}）：token 失效或权限不足，检查 local/.env 的 CLICKUP_API_KEY"
+            return QueryError(502, "upstream_auth", msg)
+        return QueryError(502, "upstream_error", f"ClickUp 返回 HTTP {code}")
+    if isinstance(e, (urllib.error.URLError, TimeoutError)):
+        return QueryError(504, "upstream_unreachable", "ClickUp 网络不可达或超时")
+    return QueryError(502, "upstream_error", f"{action}失败")
+
+
 def _collect(day: str, *, fetch=None, env=None) -> tuple[list[dict], str | None]:
     """调 ``pipeline.clickup.collect``；网络 / 认证错误映射为结构化错误。"""
     from ..pipeline import clickup as cu
@@ -65,18 +80,8 @@ def _collect(day: str, *, fetch=None, env=None) -> tuple[list[dict], str | None]
     key, team = _creds(env)
     try:
         return cu.collect(day, key=key, fetch=fetch), team
-    except urllib.error.HTTPError as e:
-        code = getattr(e, "code", None)
-        if code == 429:
-            raise QueryError(429, "rate_limited", "ClickUp 限流（每分钟请求数超限），请稍后再刷新") from e
-        if code in (401, 403):
-            msg = f"ClickUp 拒绝访问（HTTP {code}）：token 失效或权限不足，检查 local/.env 的 CLICKUP_API_KEY"
-            raise QueryError(502, "upstream_auth", msg) from e
-        raise QueryError(502, "upstream_error", f"ClickUp 返回 HTTP {code}") from e
-    except urllib.error.URLError as e:
-        raise QueryError(504, "upstream_unreachable", "ClickUp 网络不可达或超时") from e
-    except TimeoutError as e:
-        raise QueryError(504, "upstream_unreachable", "ClickUp 请求超时") from e
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+        raise map_clickup_error(e) from e
 
 
 def today(day: str | None = None, *, fetch=None, env=None, now=None) -> dict[str, Any]:
@@ -139,7 +144,9 @@ def integration_errors() -> dict[str, Any]:
 
 
 class TodayCache:
-    """进程内「上次成功的今日数据」：刷新失败时保留旧数据（FR-B2）。"""
+    """进程内「上次成功的今日数据」：刷新失败时保留旧数据（FR-B2），带容量上限。"""
+
+    MAX_ENTRIES = 32
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -151,4 +158,7 @@ class TodayCache:
 
     def put(self, day: str, value: dict[str, Any]) -> None:
         with self._lock:
+            if day not in self._data and len(self._data) >= self.MAX_ENTRIES:
+                oldest = next(iter(self._data))
+                self._data.pop(oldest, None)
             self._data[day] = value

@@ -61,29 +61,27 @@ def plan_ingest(tokens: TokenStore, *, path: str | None = None, day: str | None 
 @register("ingest", needs=("db_path", "backup_dir"))
 def _apply_ingest(p: dict[str, Any], *, db_path: str | None, backup_dir: str | None
                   ) -> dict[str, Any]:
-    import contextlib
-    import io
-
     from ...pipeline.ingest import ingest_path
-    from ...storage.db import fetch_all, get_conn
+    from ...storage.db import fetch_by_date, get_conn
 
     check_unchanged(p)
     path = require_db(db_path)
     backup = backup_db(path, backup_dir)
-    buf = io.StringIO()
+    lines: list[str] = []
     conn = get_conn(path)
     try:
-        with contextlib.redirect_stdout(buf):
-            row = ingest_path(conn, p["md"], allow_ai_draft=p["allow_ai_draft"])
-        got = [dict(r) for r in fetch_all(conn) if r["date"] == p["date"]]
+        row = ingest_path(
+            conn, p["md"], allow_ai_draft=p["allow_ai_draft"], log=lines.append,
+        )
+        got_row = fetch_by_date(conn, p["date"])
     finally:
         conn.close()
-    log = [ln for ln in buf.getvalue().splitlines() if ln.strip()][:20]
+    log = [ln for ln in lines if ln.strip()][:20]
     if not row:
         raise QueryError(409, "ingest_skipped", (log[0].strip() if log else "ingest 跳过了该文件"))
-    if not got:
+    if not got_row:
         raise QueryError(500, "readback_failed", "入库后回读不到该日记录，请用备份核对")
-    g = got[0]
+    g = dict(got_row)
     return {"written": True, "backup": os.path.basename(backup), "log": log,
             "readback": {k: g.get(k) for k in ("date", "health_score", "work_score",
                                                 "learn_score", "life_score", "system_score")}}

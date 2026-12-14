@@ -17,7 +17,6 @@ import hashlib
 import os
 import re
 import secrets
-import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -26,6 +25,8 @@ from typing import Any
 from ..queries import QueryError
 
 TOKEN_TTL_S = 300
+MAX_TOKENS = 64
+MAX_WEB_BACKUPS = 20
 WRITE_LOCK = threading.Lock()
 
 # confirm 可注入的上下文键（与 confirm(...) 的关键字参数一一对应）
@@ -46,6 +47,9 @@ class TokenStore:
         with self._lock:
             now = self._clock()
             self._items = {k: v for k, v in self._items.items() if v[0] > now}
+            while len(self._items) >= MAX_TOKENS:
+                oldest = next(iter(self._items))
+                self._items.pop(oldest, None)
             self._items[tok] = (now + self._ttl, {"action": action, **payload})
         return tok
 
@@ -61,14 +65,17 @@ class TokenStore:
 
 
 # ---------------------------------------------------------------------------
-# 动作注册表：action -> (apply 函数, 需要的上下文键)
+# 动作注册表：action -> (apply 函数, 需要的上下文键, 是否持本地写锁)
 # ---------------------------------------------------------------------------
 
-_REGISTRY: dict[str, tuple[Callable[..., dict[str, Any]], tuple[str, ...]]] = {}
+_REGISTRY: dict[str, tuple[Callable[..., dict[str, Any]], tuple[str, ...], bool]] = {}
 
 
-def register(*actions: str, needs: tuple[str, ...] = ()):
-    """登记 apply 函数；同一函数可对应多个 action（如 task_create / task_status）。"""
+def register(*actions: str, needs: tuple[str, ...] = (), local_lock: bool = True):
+    """登记 apply 函数；同一函数可对应多个 action（如 task_create / task_status）。
+
+    ``local_lock=False`` 用于纯远程 HTTP 写回（不写本地 SQLite/md），避免阻塞本地写入。
+    """
     bad = set(needs) - set(CONTEXT_KEYS)
     if bad:
         raise ValueError(f"未知上下文键：{sorted(bad)}")
@@ -77,7 +84,7 @@ def register(*actions: str, needs: tuple[str, ...] = ()):
         for a in actions:
             if a in _REGISTRY:
                 raise ValueError(f"写动作重复登记：{a}")
-            _REGISTRY[a] = (fn, tuple(needs))
+            _REGISTRY[a] = (fn, tuple(needs), local_lock)
         return fn
 
     return deco
@@ -88,7 +95,7 @@ def registered_actions() -> list[str]:
 
 
 def confirm(tokens: TokenStore, token: str, **ctx: Any) -> dict[str, Any]:
-    """执行预览过的写操作（单次、串行）；返回结果 + 等价 CLI。"""
+    """执行预览过的写操作（单次；本地写串行）；返回结果 + 等价 CLI。"""
     unknown = set(ctx) - set(CONTEXT_KEYS)
     if unknown:
         raise TypeError(f"confirm 不接受参数：{sorted(unknown)}")
@@ -96,9 +103,13 @@ def confirm(tokens: TokenStore, token: str, **ctx: Any) -> dict[str, Any]:
     entry = _REGISTRY.get(p["action"])
     if entry is None:  # pragma: no cover - issue() 只发已登记动作
         raise QueryError(400, "bad_action", "未知写操作")
-    fn, needs = entry
-    with WRITE_LOCK:
-        out = fn(p, **{k: ctx.get(k) for k in needs})
+    fn, needs, use_lock = entry
+    kwargs = {k: ctx.get(k) for k in needs}
+    if use_lock:
+        with WRITE_LOCK:
+            out = fn(p, **kwargs)
+    else:
+        out = fn(p, **kwargs)
     return {"action": p["action"], "date": p["date"], "cli": p["cli"], "result": out}
 
 
@@ -126,14 +137,30 @@ def today() -> str:
 
 def backup_db(db_path: str, backup_dir: str | None) -> str:
     from ...config import LOCAL_DIR
+    from ...storage.db import backup_database
 
     d = backup_dir or os.path.join(LOCAL_DIR, "backups", "web")
     os.makedirs(d, exist_ok=True)
+    base = os.path.basename(db_path)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    dst = os.path.join(d, f"{stamp}-{os.path.basename(db_path)}")
-    shutil.copy2(db_path, dst)
-    if sha_file(dst) != sha_file(db_path):
+    dst = os.path.join(d, f"{stamp}-{base}")
+    try:
+        backup_database(db_path, dst)
+    except Exception as e:
+        raise QueryError(500, "backup_failed", "数据库备份失败，已中止写入") from e
+    if not os.path.isfile(dst) or os.path.getsize(dst) == 0:
         raise QueryError(500, "backup_failed", "数据库备份校验失败，已中止写入")
+    # 轮转清理旧备份，防止 local/backups/web 无限膨胀
+    suffix = f"-{base}"
+    existing = sorted(
+        f for f in os.listdir(d)
+        if f.endswith(suffix) and os.path.isfile(os.path.join(d, f))
+    )
+    for old in existing[:-MAX_WEB_BACKUPS]:
+        try:
+            os.remove(os.path.join(d, old))
+        except OSError:
+            pass
     return dst
 
 

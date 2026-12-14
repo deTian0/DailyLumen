@@ -79,10 +79,10 @@ def _map_ks_error(e: Exception) -> QueryError:
     if isinstance(e, RateLimited):
         return QueryError(429, "rate_limited", str(e))
     if isinstance(e, KeepStrongError):
-        return QueryError(502, "writeback_failed", str(e))
+        return QueryError(502, "writeback_failed", "练练写回失败，请稍后重试或改用 CLI 排查")
     if isinstance(e, (urllib.error.URLError, TimeoutError)):
         return QueryError(504, "upstream_unreachable", "练练网络不可达或超时，可重新预览后重试")
-    return QueryError(502, "writeback_failed", str(e))
+    return QueryError(502, "writeback_failed", "练练写回失败，请稍后重试或改用 CLI 排查")
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +125,10 @@ def plan_ks_log_body(tokens: TokenStore, metric: str, value, *,
     v = str(value).strip()
     if not v:
         raise QueryError(422, "invalid_param", "value 不能为空")
-    day_str = to_day_str(day or today())
+    try:
+        day_str = to_day_str(day or today())
+    except ValueError as e:
+        raise QueryError(422, "invalid_date", "日期格式不合法（应为 YYYY-MM-DD 或 YYYYMMDD）") from e
     u = (unit or _DEFAULT_BODY_UNIT.get(m) or "").strip()
     if not u:
         raise QueryError(422, "invalid_param", "unit 不能为空（如 kg / % / cm）")
@@ -147,7 +150,10 @@ def plan_ks_schedule(tokens: TokenStore, day: str, name: str, actions: list[dict
     nm = clean_text(name, field="课名", limit=60)
     if not isinstance(actions, list) or not actions:
         raise QueryError(422, "invalid_param", "排课 actions 不能为空")
-    day_str = to_day_str(day or today())
+    try:
+        day_str = to_day_str(day or today())
+    except ValueError as e:
+        raise QueryError(422, "invalid_date", "日期格式不合法（应为 YYYY-MM-DD 或 YYYYMMDD）") from e
     _ks_creds(env)
     preview = {"dayStr": day_str, "name": nm, "actions": actions,
                "note": "排课到练练，写回不落库"}
@@ -201,13 +207,20 @@ def plan_ks_plan_command(tokens: TokenStore, running_plan_id: str, command: str,
     if cmd not in _PLAN_COMMANDS:
         raise QueryError(422, "invalid_param",
                          f"command 须在 {sorted(_PLAN_COMMANDS)}")
+    clean_extra = extra or {}
+    if not isinstance(clean_extra, dict) or len(clean_extra) > 20:
+        raise QueryError(422, "invalid_param", "extra 须为对象且键数 ≤ 20")
+    reserved = {"running_plan_id", "command", "user_confirmed", "idempotency_key", "userConfirmed"}
+    bad_keys = sorted(reserved & set(clean_extra))
+    if bad_keys:
+        raise QueryError(422, "invalid_param", f"extra 不允许包含保留键：{bad_keys}")
     _ks_creds(env)
-    preview = {"runningPlanId": pid, "command": cmd, "extra": extra or {},
+    preview = {"runningPlanId": pid, "command": cmd, "extra": clean_extra,
                "note": "running-plan 命令，写回不落库"}
     cli = (f"python -m review_tool keepstrong --plan-command {pid} {cmd} --yes")
     return plan_out(tokens, "ks_plan_command",
                     {"date": today(), "running_plan_id": pid, "command": cmd,
-                     "extra": extra or {}},
+                     "extra": clean_extra},
                     preview=preview, cli=cli)
 
 
@@ -216,7 +229,8 @@ def plan_ks_plan_command(tokens: TokenStore, running_plan_id: str, command: str,
 # ---------------------------------------------------------------------------
 
 @register("ks_set_weight", "ks_log_body", "ks_schedule", "ks_create_template",
-         "ks_replace_template_actions", "ks_plan_command", needs=("env", "ks_client"))
+         "ks_replace_template_actions", "ks_plan_command",
+         needs=("env", "ks_client"), local_lock=False)
 def _apply_ks(p: dict[str, Any], *, env=None, ks_client=None) -> dict[str, Any]:
     key = _ks_creds(env)
     client = _client(key, ks_client)

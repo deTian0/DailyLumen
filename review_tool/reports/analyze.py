@@ -1030,9 +1030,9 @@ def _render_highlights(hl: dict) -> list[str]:
     return L
 
 
-def render_week_md(conn, iso_week: int) -> str | None:
+def render_week_md(conn, iso_week: int, *, summary: dict | None = None) -> str | None:
     """渲染单周总结 markdown（结构化骨架）。无区间无数据返回 None。"""
-    s = collect(conn, "iso_week=?", (iso_week,), f"ISO 周 {iso_week}")
+    s = summary if summary is not None else collect(conn, "iso_week=?", (iso_week,), f"ISO 周 {iso_week}")
     if s is None:
         return None
     span = _week_date_span(conn, iso_week)
@@ -1250,9 +1250,9 @@ def render_week_md(conn, iso_week: int) -> str | None:
     return "\n".join(L)
 
 
-def render_month_md(conn, month: int) -> str | None:
+def render_month_md(conn, month: int, *, summary: dict | None = None) -> str | None:
     """渲染单月总结 markdown（结构化骨架）。"""
-    s = collect(conn, "month=?", (month,), f"月份 {month}")
+    s = summary if summary is not None else collect(conn, "month=?", (month,), f"月份 {month}")
     if s is None:
         return None
     year, mon = divmod(month, 100)

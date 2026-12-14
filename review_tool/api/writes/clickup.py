@@ -64,7 +64,7 @@ def plan_task_status(tokens: TokenStore, task_id: str, status: str, *, name: str
                     cli=f"python -m review_tool clickup-task --status {tid} {quote_arg(status)} --apply")
 
 
-@register("task_create", "task_status", needs=("env", "cu_client"))
+@register("task_create", "task_status", needs=("env", "cu_client"), local_lock=False)
 def _apply_task(p: dict[str, Any], *, env=None, cu_client=None) -> dict[str, Any]:
     from ...pipeline.clickup_task import run_create, run_status
     from ..clickup_queries import _creds
@@ -110,7 +110,7 @@ def plan_task_batch(tokens: TokenStore, items: list[dict[str, Any]], status: str
                     preview=preview, cli="\n".join(clis))
 
 
-@register("task_batch", needs=("env", "cu_client"))
+@register("task_batch", needs=("env", "cu_client"), local_lock=False)
 def _apply_task_batch(p: dict[str, Any], *, env=None, cu_client=None) -> dict[str, Any]:
     """逐条执行；单条失败不阻断其余条，结果里逐条回报（以回读为准）。"""
     from ...pipeline.clickup_task import run_status
@@ -249,7 +249,7 @@ def plan_clickup_habit(tokens: TokenStore, habit: str = "lianlian", day: str | N
     )
 
 
-@register("clickup_habit", needs=("env", "cu_client"))
+@register("clickup_habit", needs=("env", "cu_client"), local_lock=False)
 def _apply_clickup_habit(p: dict[str, Any], *, env=None, cu_client=None) -> dict[str, Any]:
     """确认代勾：只 PUT ClickUp；不写库（db_changed=False）。"""
     from ...pipeline.clickup_sync import mark_complete
