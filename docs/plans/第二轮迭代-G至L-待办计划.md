@@ -381,7 +381,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 > 依赖关系写在"前置"。上方 §G–L 的需求条目(如 I1.3)对应本附录的代码任务编号 `P*`。
 
 ## B1. 地基(无业务风险,先做)
-- [ ] **P0.1 `core/records.py`**(对应 I2.2)。新增 `SourceKind`、`Record`、`Confidence` 约束;测试:不可变性、字段校验。前置:无。
+- [x] **P0.1 `core/records.py`**(对应 I2.2)。新增 `SourceKind`、`Record`、`Confidence` 约束;测试:不可变性、字段校验。前置:无。
 - [ ] **P0.2 `core/vision_templates.py`**(I1.1)。声明 `FieldSpec/TemplateSpec`,常量 `MI_SLEEP_DAY`、`SCREEN_TIME_DAY`、`SCREEN_TIME_APP_LIST`;字段表严格按 §2;保持 `llm_contract.KIND_FIELD_ALLOWLIST` 兼容(加测试断言旧键不变)。前置:P0.1。
 - [ ] **P0.3 `core/vision_parse.py`**(I1.1/I1.3)。纯函数:`parse_duration_cn("6小时4分钟")→6.0667`、`parse_duration_cn("2小时")`、`parse_hhmm`、`complete_year(month, day, shot_date)`、`normalize_model_json(raw, template)→list[Record]`。测试:全部样例文案变体、跨年(1 月截 12 月日期)、缺分钟/缺小时、全角/半角、异常输入。前置:P0.1–P0.2。
 - [ ] **P0.4 `core/vision_validate.py`**(I1.3)。`validate_records`:范围、顶部总时长=全天睡眠总时长、`awake_count==0` 与图例一致、睡眠日期不晚于截图日、`partial` 判定(应用列表页或截图当日时间早于 20:00 的屏幕使用)、`suspicious` 阈值;输出 `ValidationReport`。测试参数化覆盖 ok/warn/reject 每条规则;目标覆盖率 ≥95%。前置:P0.2–P0.3。
@@ -443,7 +443,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 
 ## B10. 隐私与长期维护(L)
 - [ ] **P9.1 Web `PayloadPreviewModal.jsx` + API payload 预览接口**:发送前展示脱敏后内容并确认。前置:P2.3。
-- [x] **P9.2 `tests/architecture/test_repo_layout.py` 扩展**(L2):入库图片白名单、禁止引用 `local/samples`、禁止个人应用名清单入库;`.gitignore` 增补说明。前置:无(**建议最早做**)。
+- [x] **P9.2 `tests/architecture/test_repo_layout.py` 扩展**(L2):入库图片白名单、禁止引用 `local/samples`、禁止个人应用名清单入库;`.gitignore` 增补说明。前置:无(**建议最早做**)。 (`d3d96fe`)
 - [ ] **P9.3 备份加密**(L3):`backup --encrypt`/`restore` 解密,`cryptography` 放 optional extra;口令不落盘;测试加解密往返与错误口令。前置:无。
 - [ ] **P9.4 `reports/export_data.py` + CLI `export`**(L4)与 schema 说明文档。前置:P1.2。
 - [ ] **P9.5 健康检查脚本**(L5):`scripts/health_check.py` 汇总 ruff/mypy/覆盖率/依赖漏洞/包体积。前置:无。
