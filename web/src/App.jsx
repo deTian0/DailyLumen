@@ -77,6 +77,18 @@ function Shell({ onLogout }) {
   const timer = useRef(null)
   const health = useAsync((signal) => api.health({ signal }), [])
   // E2 / B20：窄屏汉堡折叠导航（aria-expanded；点导航项后自动收起）
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false))
+  useEffect(() => {
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+
   const [navOpen, setNavOpen] = useState(false)
 
   useEffect(() => {
@@ -151,6 +163,11 @@ function Shell({ onLogout }) {
       </aside>
 
       <main className="main" id="main" tabIndex={-1}>
+        {!online && (
+          <div className="banner banner-warn" role="status">
+            当前处于离线模式：仅可只读查看已缓存数据，离线不可写。
+          </div>
+        )}
         {health.error && (
           <div className="banner banner-warn" role="alert">
             无法连接本机服务。请在仓库根执行 <code>uv run --extra web python -m review_tool serve</code> 后刷新页面。

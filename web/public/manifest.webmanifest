@@ -1,0 +1,19 @@
+{
+  "name": "DailyLumen · 生活管家",
+  "short_name": "DailyLumen",
+  "description": "个人每日复盘与生活管家（本机优先、离线只读缓存）",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0f766e",
+  "background_color": "#f8fafc",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

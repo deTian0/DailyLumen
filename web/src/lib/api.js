@@ -40,6 +40,9 @@ export const authKey = {
 const authHeaders = (key) => (key ? { Authorization: `Bearer ${key}` } : {})
 
 async function request(path, { method = 'GET', signal, body } = {}) {
+  if (method !== 'GET' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError(0, 'offline_readonly', '当前处于离线模式，离线不可写')
+  }
   let res
   const headers = { Accept: 'application/json', ...authHeaders(authKey.get()) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
