@@ -71,7 +71,9 @@ class TokenStore:
 _REGISTRY: dict[str, tuple[Callable[..., dict[str, Any]], tuple[str, ...], bool]] = {}
 
 
-def register(*actions: str, needs: tuple[str, ...] = (), local_lock: bool = True):
+def register(
+    *actions: str, needs: tuple[str, ...] = (), local_lock: bool = True
+) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     """登记 apply 函数；同一函数可对应多个 action（如 task_create / task_status）。
 
     ``local_lock=False`` 用于纯远程 HTTP 写回（不写本地 SQLite/md），避免阻塞本地写入。
@@ -80,7 +82,7 @@ def register(*actions: str, needs: tuple[str, ...] = (), local_lock: bool = True
     if bad:
         raise ValueError(f"未知上下文键：{sorted(bad)}")
 
-    def deco(fn):
+    def deco(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         for a in actions:
             if a in _REGISTRY:
                 raise ValueError(f"写动作重复登记：{a}")

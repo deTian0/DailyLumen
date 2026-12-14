@@ -21,13 +21,13 @@ from ..storage.db import COLUMNS, init_db
 DEFAULT_OUT_DIR = EXPORT_DIR
 
 
-def _daily_rows(conn):
+def _daily_rows(conn) -> list[dict]:
     return [dict(r) for r in conn.execute(
         f"SELECT {', '.join(COLUMNS)} FROM daily_reviews ORDER BY date"
     )]
 
 
-def _track_rows(conn):
+def _track_rows(conn) -> list[dict]:
     return [dict(r) for r in conn.execute(
         "SELECT date, track_key, category, item_key, item, done, note "
         "FROM personal_tracks ORDER BY date, item_key, track_key"

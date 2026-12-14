@@ -54,7 +54,7 @@ def _ks_creds(env=None) -> str:
         raise QueryError(503, "credentials_missing", str(e)) from e
 
 
-def _client(api_key: str, ks_client=None):
+def _client(api_key: str, ks_client=None) -> Any:
     """构造 Client；测试可注入假 client（忽略 api_key）。"""
     if ks_client is not None:
         return ks_client

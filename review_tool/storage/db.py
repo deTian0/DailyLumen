@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import re
 import sqlite3
+from collections.abc import Iterator
 from datetime import datetime
 
 from ..config import DB_PATH, SCHEMA_PATH
@@ -396,7 +397,7 @@ def get_conn(db_path: str | None = None) -> sqlite3.Connection:
 
 
 @contextlib.contextmanager
-def open_db(db_path: str | None = None, *, init: bool = False):
+def open_db(db_path: str | None = None, *, init: bool = False) -> Iterator[sqlite3.Connection]:
     """统一 SQLite 上下文管理器：确保 WAL/busy_timeout/foreign_keys 与退出关闭。"""
     conn = init_db(db_path) if init else get_conn(db_path)
     try:
@@ -406,7 +407,7 @@ def open_db(db_path: str | None = None, *, init: bool = False):
 
 
 @contextlib.contextmanager
-def open_readonly_db(db_path: str | None = None):
+def open_readonly_db(db_path: str | None = None) -> Iterator[sqlite3.Connection]:
     """只读 SQLite 上下文管理器（Web API / 只读查询专用）。"""
     conn = get_readonly_conn(db_path)
     try:
@@ -1185,7 +1186,7 @@ def count_clickup_days(conn: sqlite3.Connection) -> int:
     return int(row[0]) if row and row[0] else 0
 
 
-def fetch_by_date(conn: sqlite3.Connection, date_str: str):
+def fetch_by_date(conn: sqlite3.Connection, date_str: str) -> sqlite3.Row | None:
     """按主键查单日复盘行（避免全表 fetch_all 过滤）。"""
     return conn.execute(
         "SELECT * FROM daily_reviews WHERE date = ?", (date_str,)

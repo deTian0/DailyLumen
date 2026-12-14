@@ -36,11 +36,11 @@ def build_router(*, db_path: str | None = None, client=None, mode: str | None = 
     router = APIRouter(prefix="/api/ai", tags=["ai"])
 
     @router.get("/status", response_model=AiStatusOut)
-    def get_status():
+    def get_status() -> dict[str, Any]:
         return aq.ai_status()
 
     @router.post("/review-preview", response_model=ReviewPreviewOut)
-    def post_review_preview(date: str | None = Query(default=None)):
+    def post_review_preview(date: str | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return aq.review_preview(conn, date, client=client, mode=mode)
 

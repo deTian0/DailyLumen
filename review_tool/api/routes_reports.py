@@ -72,56 +72,56 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
 
     # ---------------- 周 / 月报 ----------------
     @router.get("/reports/weeks", response_model=list[WeekRef])
-    def list_weeks():
+    def list_weeks() -> list[dict[str, Any]]:
         with q.readonly(db_path) as conn:
             return q.available_weeks(conn)
 
     @router.get("/reports/week", response_model=WeekReportOut)
-    def get_week(year: int | None = Query(default=None), week: int | None = Query(default=None)):
+    def get_week(year: int | None = Query(default=None), week: int | None = Query(default=None)) -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.week_report(conn, year, week)
 
     @router.get("/reports/week.md", response_class=PlainTextResponse)
-    def get_week_md(year: int | None = Query(default=None), week: int | None = Query(default=None)):
+    def get_week_md(year: int | None = Query(default=None), week: int | None = Query(default=None)) -> PlainTextResponse:
         with q.readonly(db_path) as conn:
             data = q.week_report(conn, year, week)
         return _md_download(data["markdown"], data["filename"])
 
     @router.get("/reports/months", response_model=list[int])
-    def list_months():
+    def list_months() -> list[int]:
         with q.readonly(db_path) as conn:
             return q.available_months(conn)
 
     @router.get("/reports/month", response_model=MonthReportOut)
-    def get_month(month: int | None = Query(default=None, description="YYYYMM")):
+    def get_month(month: int | None = Query(default=None, description="YYYYMM")) -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.month_report(conn, month)
 
     @router.get("/reports/month.md", response_class=PlainTextResponse)
-    def get_month_md(month: int | None = Query(default=None)):
+    def get_month_md(month: int | None = Query(default=None)) -> PlainTextResponse:
         with q.readonly(db_path) as conn:
             data = q.month_report(conn, month)
         return _md_download(data["markdown"], data["filename"])
 
     # ---------------- 日上下文 ----------------
     @router.get("/reports/ai-context", response_model=AiContextOut)
-    def get_ai_context(date: str | None = Query(default=None)):
+    def get_ai_context(date: str | None = Query(default=None)) -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.ai_context(conn, date)
 
     # ---------------- 统计 / 体检 / 熔断 ----------------
     @router.get("/stats", response_model=dict[str, Any])
-    def get_stats():
+    def get_stats() -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.stats(conn, input_dir=input_dir, db_path=db_path)
 
     @router.get("/doctor", response_model=DoctorOut)
-    def get_doctor():
+    def get_doctor() -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.doctor(conn, input_dir=input_dir)
 
     @router.get("/fuse", response_model=FuseOut)
-    def get_fuse(month: int | None = Query(default=None)):
+    def get_fuse(month: int | None = Query(default=None)) -> dict[str, Any]:
         with q.readonly(db_path) as conn:
             return q.fuse(conn, month)
 
@@ -129,13 +129,13 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
     # W16：JSON 路由必须排在 SVG 路由之前——`{kind}` 默认匹配 `[^/]+`（含点），
     # 否则 `/charts/trends.json` 会被 `{kind}` 抢先匹配成 kind="trends.json"。
     @router.get("/charts/{kind}.json")
-    def get_chart_json(kind: str):
+    def get_chart_json(kind: str) -> JSONResponse:
         with q.readonly(db_path) as conn:
             data = q.chart_series(conn, kind)
         return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
     @router.get("/charts/{kind}")
-    def get_chart(kind: str):
+    def get_chart(kind: str) -> Response:
         with q.readonly(db_path) as conn:
             svg = q.chart_svg(conn, kind)
         return Response(svg, media_type="image/svg+xml; charset=utf-8",

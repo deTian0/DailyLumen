@@ -42,64 +42,64 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
     D = Query(default=None, description="YYYY-MM-DD，省略为库内最新")
 
     @router.get("/body", response_model=DomainOut)
-    def get_body():
+    def get_body() -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.body(conn)
 
     @router.get("/coach", response_model=DomainOut)
-    def get_coach(date: str | None = D):
+    def get_coach(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.coach(conn, date)
 
     @router.get("/habits", response_model=DomainOut)
-    def get_habits(date: str | None = D):
+    def get_habits(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.habits(conn, date)
 
     @router.get("/nutrition", response_model=DomainOut)
-    def get_nutrition(date: str | None = D):
+    def get_nutrition(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.nutrition(conn, date)
 
     @router.get("/tutor", response_model=TutorOut)
-    def get_tutor(date: str | None = D):
+    def get_tutor(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.tutor(conn, date)
 
     @router.get("/promises", response_model=DomainOut)
-    def get_promises(start: str | None = Query(default=None), end: str | None = Query(default=None)):
+    def get_promises(start: str | None = Query(default=None), end: str | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.promises(conn, start, end)
 
     @router.get("/correlate", response_model=DomainOut)
-    def get_correlate(min_samples: int | None = Query(default=None)):
+    def get_correlate(min_samples: int | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.correlate(conn, min_samples)
 
     # D2：今日训练日只读状态（练练旁证 + md 是否已同步）；不影响 is_healthy
     @router.get("/training-day")
-    def get_training_day(date: str | None = D):
+    def get_training_day(date: str | None = D) -> dict[str, Any]:
         from . import training_day as td
 
         return td.training_day_status(date)
 
     @router.get("/week-done", response_model=WeekDoneOut)
-    def get_week_done(year: int | None = Query(default=None), week: int | None = Query(default=None)):
+    def get_week_done(year: int | None = Query(default=None), week: int | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.week_done(conn, year, week)
 
     @router.get("/streaks", response_model=DomainOut)
-    def get_streaks(date: str | None = D):
+    def get_streaks(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.streaks(conn, date)
 
     @router.get("/day-help", response_model=DayHelpOut)
-    def get_day_help(date: str | None = D, mode: str | None = Query(default=None)):
+    def get_day_help(date: str | None = D, mode: str | None = Query(default=None)) -> dict[str, Any]:
         return lq.day_help(date, mode)
 
     @router.get("/steward/{slot}", response_model=DomainOut)
     def get_steward(slot: str, date: str | None = D,
-                    year: int | None = Query(default=None), week: int | None = Query(default=None)):
+                    year: int | None = Query(default=None), week: int | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return lq.steward(conn, slot, as_of=date, year=year, week=week)
 

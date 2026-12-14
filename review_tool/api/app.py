@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -95,7 +95,7 @@ def create_app(
     app.state.dist_dir = dist
 
     @app.middleware("http")
-    async def host_origin_guard(request: Request, call_next):
+    async def host_origin_guard(request: Request, call_next) -> Response:
         host = _host_of(request.headers.get("host", ""))
         if host not in hosts:
             return _error(403, "bad_host", "不允许的 Host（仅限本机访问）")
@@ -127,21 +127,21 @@ def create_app(
         return resp
 
     @app.exception_handler(StarletteHTTPException)
-    async def _http_exc(_req: Request, exc: StarletteHTTPException):
+    async def _http_exc(_req: Request, exc: StarletteHTTPException) -> JSONResponse:
         return _error(exc.status_code, f"http_{exc.status_code}", str(exc.detail))
 
     @app.exception_handler(QueryError)
-    async def _query_exc(_req: Request, exc: QueryError):
+    async def _query_exc(_req: Request, exc: QueryError) -> JSONResponse:
         # 文案来自下层既有中文提示，已确认不含密钥
         return _error(exc.status, exc.code, exc.message)
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_exc(_req: Request, _exc: RequestValidationError):
+    async def _validation_exc(_req: Request, _exc: RequestValidationError) -> JSONResponse:
         # 不回显输入值，避免把任何敏感参数反射回响应
         return _error(422, "invalid_request", "请求参数不合法")
 
     @app.exception_handler(Exception)
-    async def _unhandled(_req: Request, _exc: Exception):
+    async def _unhandled(_req: Request, _exc: Exception) -> JSONResponse:
         return _error(500, "internal_error", "服务内部错误")
 
     @app.get(PING_PATH)
@@ -166,7 +166,7 @@ def create_app(
     # include_router / add_api_route 追加的接口（Starlette 按注册顺序匹配）。
     @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
                    include_in_schema=False)
-    def spa(request: Request, path: str):
+    def spa(request: Request, path: str) -> Response:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404, detail="接口不存在")
         if request.method != "GET":

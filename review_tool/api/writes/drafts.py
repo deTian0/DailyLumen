@@ -28,7 +28,7 @@ def _draft_path(kind: str, day: str) -> str:
     return os.path.join(INBOX_DIR, f"{_PREFIXES[kind]}-{day}.md")
 
 
-def _load_creds(env):
+def _load_creds(env) -> Any:
     """ClickUp 凭据（复用 clickup_queries 同款错误映射）。"""
     from ..clickup_queries import _creds
 

@@ -123,22 +123,22 @@ def build_router(*, fetch=None, env=None, db_path: str | None = None,
         return data
 
     @router.get("/today", response_model=TodayOut)
-    def get_today(date: str | None = Query(default=None, description="YYYY-MM-DD，省略为今天")):
+    def get_today(date: str | None = Query(default=None, description="YYYY-MM-DD，省略为今天")) -> dict[str, Any]:
         """今日待办 / 已办（FR-C1 / FR-C2）。上游失败时回退上次成功结果并标 stale。"""
         return _today_with_fallback(date)
 
     @router.post("/today/refresh", response_model=TodayOut)
-    def post_today_refresh(date: str | None = Query(default=None)):
+    def post_today_refresh(date: str | None = Query(default=None)) -> dict[str, Any]:
         """显式刷新（远端只读 GET，不写任何状态；走 POST 以便受 Origin 守卫）。"""
         return _today_with_fallback(date)
 
     @router.get("/clickup/material", response_model=MaterialOut)
-    def get_clickup_material(date: str | None = Query(default=None)):
+    def get_clickup_material(date: str | None = Query(default=None)) -> dict[str, Any]:
         """素材预览（FR-C5）= ``clickup DATE --stdout`` 同源 markdown（不落文件）。"""
         return cq.material(date, fetch=fetch, env=env)
 
     @router.get("/clickup/material.md", response_class=PlainTextResponse)
-    def get_clickup_material_md(date: str | None = Query(default=None)):
+    def get_clickup_material_md(date: str | None = Query(default=None)) -> PlainTextResponse:
         """素材预览纯文本（复制 / 下载用）。"""
         data = cq.material(date, fetch=fetch, env=env)
         return PlainTextResponse(
@@ -152,13 +152,13 @@ def build_router(*, fetch=None, env=None, db_path: str | None = None,
     def get_clickup_done(
         date: str | None = Query(default=None, description="开始日期，省略为今天"),
         end: str | None = Query(default=None, description="结束日期，省略同开始"),
-    ):
+    ) -> dict[str, Any]:
         """指定日期（或区间）完成清单（FR-C3），读本地快照，不联网。"""
         with readonly(db_path) as conn:
             return cq.done(conn, date, end)
 
     @router.get("/integrations/errors", response_model=LastErrorOut)
-    def get_integration_errors():
+    def get_integration_errors() -> dict[str, Any]:
         """最近一次集成失败摘要（已脱敏，只读）。"""
         return cq.integration_errors()
 

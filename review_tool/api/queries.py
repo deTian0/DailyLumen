@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date as _date
 from typing import Any
@@ -32,7 +33,7 @@ class QueryError(Exception):
 
 
 @contextmanager
-def readonly(db_path: str | None = None):
+def readonly(db_path: str | None = None) -> Iterator[Any]:
     """只读连接上下文；库不存在 → ``QueryError(503, db_missing)``。"""
     try:
         conn = get_readonly_conn(db_path)

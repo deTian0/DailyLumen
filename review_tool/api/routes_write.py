@@ -159,125 +159,125 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
     store = tokens or wo.TokenStore()
 
     @router.post("/habits-sync/plan", response_model=PlanOut)
-    def plan_habits(date: str | None = Query(default=None)):
+    def plan_habits(date: str | None = Query(default=None)) -> dict[str, Any]:
         return wo.plan_habits_sync(store, date, fetch=fetch, env=env)
 
     @router.post("/ai-draft/plan", response_model=PlanOut)
-    def plan_ai(date: str | None = Query(default=None)):
+    def plan_ai(date: str | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return wo.plan_ai_draft(store, conn, date, client=client, mode=mode)
 
     @router.post("/finalize/plan", response_model=PlanOut)
-    def plan_final(date: str = Query(...)):
+    def plan_final(date: str = Query(...)) -> dict[str, Any]:
         return wo.plan_finalize(store, date)
 
     @router.post("/task-create/plan", response_model=PlanOut)
-    def plan_task_create(body: TaskCreateIn):
+    def plan_task_create(body: TaskCreateIn) -> dict[str, Any]:
         return wo.plan_task_create(store, body.name, body.list_id, env=env)
 
     @router.post("/task-status/plan", response_model=PlanOut)
-    def plan_task_status(body: TaskStatusIn):
+    def plan_task_status(body: TaskStatusIn) -> dict[str, Any]:
         return wo.plan_task_status(store, body.task_id, body.status, name=body.name, env=env)
 
     # W12：批量改状态（一次预览 + 一个 token 对应一批）
     @router.post("/task-batch/plan", response_model=PlanOut)
-    def plan_task_batch(body: TaskBatchIn):
+    def plan_task_batch(body: TaskBatchIn) -> dict[str, Any]:
         return wo.plan_task_batch(store, [i.model_dump() for i in body.items], body.status, env=env)
 
     @router.post("/ingest/plan", response_model=PlanOut)
-    def plan_ingest(body: IngestIn):
+    def plan_ingest(body: IngestIn) -> dict[str, Any]:
         return wo.plan_ingest(store, path=body.path, day=body.date,
                               allow_ai_draft=body.allow_ai_draft)
 
     # W11 / FR-I2：读图日流程（vision → 写 md 数据块）+ 收件箱归档；clickup-pull 快照
     @router.get("/inbox")
-    def get_inbox():
+    def get_inbox() -> dict[str, Any]:
         return wo.list_inbox()
 
     # W12：收件箱缩略图（只读；_inbox_file 只收文件名 + realpath 限定收件箱顶层 + magic 嗅探）
     @router.get("/inbox/image")
-    def get_inbox_image(name: str = Query(...)):
+    def get_inbox_image(name: str = Query(...)) -> FileResponse:
         path, media = wo.inbox_image(name)
         return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store",
                                                              "X-Content-Type-Options": "nosniff"})
 
     @router.post("/vision/plan", response_model=PlanOut)
-    def plan_vision(body: VisionIn):
+    def plan_vision(body: VisionIn) -> dict[str, Any]:
         return wo.plan_vision(store, body.date, kind=body.kind,
                               uploads=[u.model_dump() for u in body.uploads],
                               inbox=body.inbox, client=client, mode=mode)
 
     @router.post("/inbox-archive/plan", response_model=PlanOut)
-    def plan_archive(body: InboxArchiveIn):
+    def plan_archive(body: InboxArchiveIn) -> dict[str, Any]:
         return wo.plan_inbox_archive(store, body.date, body.files)
 
     @router.post("/clickup-pull/plan", response_model=PlanOut)
-    def plan_pull(body: ClickupPullIn):
+    def plan_pull(body: ClickupPullIn) -> dict[str, Any]:
         return wo.plan_clickup_pull(store, days=body.days, env=env, fetch=pull_fetch, db_path=db_path)
 
     # B15：代勾 ClickUp「练练健身」习惯（只写 ClickUp；不写 habit_logs / 训练表）
     @router.post("/clickup-habit/plan", response_model=PlanOut)
-    def plan_habit(body: ClickupHabitIn):
+    def plan_habit(body: ClickupHabitIn) -> dict[str, Any]:
         return wo.plan_clickup_habit(store, habit=body.habit, day=body.date,
                                      env=env, fetch=fetch, ks_client=ks_client)
 
     # D1：练练 → 复盘 md（≠ ks_* App 写回；不写库；入库另走 ingest）
     @router.post("/keepstrong-sync/plan", response_model=PlanOut)
-    def plan_ks_sync(body: KeepstrongSyncIn):
+    def plan_ks_sync(body: KeepstrongSyncIn) -> dict[str, Any]:
         return wo.plan_keepstrong_sync(store, day=body.date, env=env, ks_client=ks_client)
 
     # D6：夜间 daily-pull（薄封装 CLI --apply；plan 零副作用）
     @router.post("/daily-pull/plan", response_model=PlanOut)
-    def plan_daily_pull(body: DailyPullIn):
+    def plan_daily_pull(body: DailyPullIn) -> dict[str, Any]:
         return wo.plan_daily_pull(store, day=body.date)
 
     # E1 / FR-K3：候选草稿落收件箱（plan 内存渲染零写盘；confirm 写收件箱 md，不入库）
     @router.post("/promise-draft/plan", response_model=PlanOut)
-    def plan_promise(body: DraftIn):
+    def plan_promise(body: DraftIn) -> dict[str, Any]:
         return wo.plan_promise_draft(store, day=body.date, env=env, fetch=fetch)
 
     @router.post("/three-things-draft/plan", response_model=PlanOut)
-    def plan_three_things(body: DraftIn):
+    def plan_three_things(body: DraftIn) -> dict[str, Any]:
         return wo.plan_three_things_draft(store, day=body.date, env=env, fetch=fetch)
 
     @router.post("/improve-draft/plan", response_model=PlanOut)
-    def plan_improve(body: DraftIn):
+    def plan_improve(body: DraftIn) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return wo.plan_improve_draft(store, day=body.date, conn=conn)
 
     # W17：练练写回（写回不落库；预览零网络写，确认才 POST）
     @router.post("/ks-set-weight/plan", response_model=PlanOut)
-    def plan_ks_weight(body: KsSetWeightIn):
+    def plan_ks_weight(body: KsSetWeightIn) -> dict[str, Any]:
         return wo.plan_ks_set_weight(store, body.action_id, body.weight,
                                      weight_unit=body.weight_unit,
                                      template_id=body.template_id,
                                      right_weight=body.right_weight, env=env)
 
     @router.post("/ks-log-body/plan", response_model=PlanOut)
-    def plan_ks_log(body: KsLogBodyIn):
+    def plan_ks_log(body: KsLogBodyIn) -> dict[str, Any]:
         return wo.plan_ks_log_body(store, body.metric, body.value, day=body.day,
                                    unit=body.unit, env=env)
 
     @router.post("/ks-schedule/plan", response_model=PlanOut)
-    def plan_ks_schedule(body: KsScheduleIn):
+    def plan_ks_schedule(body: KsScheduleIn) -> dict[str, Any]:
         return wo.plan_ks_schedule(store, body.day, body.name, body.actions, env=env)
 
     @router.post("/ks-create-template/plan", response_model=PlanOut)
-    def plan_ks_tpl(body: KsCreateTemplateIn):
+    def plan_ks_tpl(body: KsCreateTemplateIn) -> dict[str, Any]:
         return wo.plan_ks_create_template(store, body.name, body.actions,
                                          template_id=body.template_id, env=env)
 
     @router.post("/ks-replace-template-actions/plan", response_model=PlanOut)
-    def plan_ks_tpl_replace(body: KsReplaceTemplateActionsIn):
+    def plan_ks_tpl_replace(body: KsReplaceTemplateActionsIn) -> dict[str, Any]:
         return wo.plan_ks_replace_template_actions(store, body.template_id, body.actions, env=env)
 
     @router.post("/ks-plan-command/plan", response_model=PlanOut)
-    def plan_ks_cmd(body: KsPlanCommandIn):
+    def plan_ks_cmd(body: KsPlanCommandIn) -> dict[str, Any]:
         return wo.plan_ks_plan_command(store, body.running_plan_id, body.command,
                                        extra=body.extra, env=env)
 
     @router.post("/confirm", response_model=ConfirmOut)
-    def post_confirm(body: ConfirmIn):
+    def post_confirm(body: ConfirmIn) -> dict[str, Any]:
         return wo.confirm(store, body.token, db_path=db_path, backup_dir=backup_dir,
                           env=env, cu_client=cu_client, ks_client=ks_client)
 

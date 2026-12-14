@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
 __version__ = "1.110.0"
 
@@ -80,7 +81,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 }
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     spec = _LAZY_EXPORTS.get(name)
     if spec is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
