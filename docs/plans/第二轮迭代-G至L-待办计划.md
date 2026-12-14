@@ -392,8 +392,8 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 
 ## B2. 数据层(迁移,务必先备份)
 - [x] **P1.1 迁移 004/005/006**(I2.6/I3.1)。改 `schema.sql`、`schema_defs.py`、`migrations/registry.py`;测试 `test_migrations_004_plus.py`:从 `reviews.example.db` 升级成功、`integrity_check`、重复执行幂等、`--dry-run` 不改库。前置:无(与 P0 并行)。 (`f0d7b49`)
-- [ ] **P1.2 `storage/source_repo.py`**。`upsert_sources(records)`、`get_sources(date)`、`is_file_imported(hash)`、`log_import(...)`;SQL 仅在 storage;测试:去重、事务回滚、并发(沿用 B5 的写事务)。前置:P1.1。
-- [ ] **P1.3 `storage/app_usage_repo.py`**。`replace_app_usage(date, rows, source_kind)`、`range_summary(start, end, by="category")`;测试:partial 不覆盖完整数据、聚合正确。前置:P1.1。
+- [x] **P1.2 `storage/source_repo.py`**。`upsert_sources(records)`、`get_sources(date)`、`is_file_imported(hash)`、`log_import(...)`;SQL 仅在 storage;测试:去重、事务回滚、并发(沿用 B5 的写事务)。前置:P1.1。 (`660aaa1`)
+- [x] **P1.3 `storage/app_usage_repo.py`**。`replace_app_usage(date, rows, source_kind)`、`range_summary(start, end, by="category")`;测试:partial 不覆盖完整数据、聚合正确。前置:P1.1。 (`6daac75`)
 - [ ] **P1.4 迁移 007(条件)**(I2.7)。仅在待决策"步数口径"确认后实施;同 P1.1 要求。前置:待决策。
 
 ## B3. LLM 统一接入层(L1)
