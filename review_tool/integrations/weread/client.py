@@ -95,7 +95,7 @@ class Client:
             detail = ""
             try:
                 detail = e.read().decode("utf-8", errors="replace")[:200]
-            except Exception:
+            except (OSError, AttributeError, UnicodeError):
                 pass
             raise WeReadError(
                 f"微信读书 HTTP {e.code}: {detail or e.reason}"

@@ -138,6 +138,19 @@ class TestIoConfined(unittest.TestCase):
                 offenders.append(f"{layer}/{fn}")
         self.assertEqual(offenders, [], "sqlite3 只允许出现在 storage 层，越界：\n" + "\n".join(offenders))
 
+    def test_sqlite3_connect_confined_to_storage_db(self):
+        """T9 守卫：除 storage/db.py 外，review_tool 内禁止直接调用 sqlite3.connect。"""
+        offenders = []
+        for path in _iter_py():
+            layer, fn = _layer_of_file(path)
+            if layer == "storage" and fn == "db.py":
+                continue
+            with open(path, encoding="utf-8") as f:
+                src = f.read()
+            if "sqlite3.connect" in src:
+                offenders.append(f"{layer}/{fn}")
+        self.assertEqual(offenders, [], "禁止绕过 storage/db.py 直接 sqlite3.connect：\n" + "\n".join(offenders))
+
     def test_core_is_io_free(self):
         """领域层零 I/O：禁止文件系统 / 数据库模块。"""
         offenders = []

@@ -114,7 +114,7 @@ def weread_booklist_hint(
             return _empty_booklist_side(
                 message="书单旁证（微信读书）：集成已关闭", enabled=False,
             )
-    except Exception:
+    except (ImportError, KeyError, AttributeError):
         pass
 
     try:
@@ -175,7 +175,7 @@ def weread_booklist_hint(
             ),
             "error_kind": None,
         }
-    except Exception as e:
+    except Exception as e:  # 旁证检查失败不阻断学习周报
         return _empty_booklist_side(
             message=f"书单旁证（微信读书）：检查失败（{type(e).__name__}，不强制）",
             error_kind=type(e).__name__,
@@ -218,7 +218,7 @@ def clickup_booklist_hint(
             return _empty_booklist_side(
                 message="书单旁证（ClickUp）：集成已关闭", enabled=False,
             )
-    except Exception:
+    except (ImportError, KeyError, AttributeError):
         pass
 
     try:
@@ -281,7 +281,7 @@ def clickup_booklist_hint(
             ),
             "error_kind": None,
         }
-    except Exception as e:
+    except Exception as e:  # 旁证检查失败不阻断学习周报
         return _empty_booklist_side(
             message=f"书单旁证（ClickUp）：检查失败（{type(e).__name__}，不强制）",
             error_kind=type(e).__name__,

@@ -171,7 +171,7 @@ def _parse_retry_after(headers) -> float | None:
     raw = None
     try:
         raw = headers.get("Retry-After")
-    except Exception:
+    except (AttributeError, TypeError):
         raw = None
     if raw is None:
         return None

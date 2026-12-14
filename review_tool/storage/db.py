@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import re
 import sqlite3
 from datetime import datetime
@@ -615,10 +616,31 @@ def get_conn(db_path: str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA foreign_keys = ON")
     if target != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
     return conn
+
+
+@contextlib.contextmanager
+def open_db(db_path: str | None = None, *, init: bool = False):
+    """统一 SQLite 上下文管理器：确保 WAL/busy_timeout/foreign_keys 与退出关闭。"""
+    conn = init_db(db_path) if init else get_conn(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+@contextlib.contextmanager
+def open_readonly_db(db_path: str | None = None):
+    """只读 SQLite 上下文管理器（Web API / 只读查询专用）。"""
+    conn = get_readonly_conn(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def get_readonly_conn(db_path: str | None = None) -> sqlite3.Connection:
