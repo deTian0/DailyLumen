@@ -6,13 +6,7 @@
 3. 素材里不出现 `- [x]` / `- [ ]` 勾选语法（与「一、日常打卡」隔离）；
 4. 建卡默认 dry-run、`--apply` 才写，同名已存在则跳过不覆盖。
 """
-import datetime
-import io
-import os
-import tempfile
 import unittest
-from contextlib import redirect_stdout
-from unittest import mock
 
 from review_tool import config as cfg
 from review_tool.pipeline import clickup as cu

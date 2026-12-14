@@ -9,6 +9,7 @@ v1.55.0：有限次退避重试 + 配额/HTTP 友好提示；多图 content 组�
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import mimetypes
 import time
@@ -326,7 +327,12 @@ class Client:
                     return _read_json_body(raw)
             except urllib.error.HTTPError as e:
                 raw = e.read() if hasattr(e, "read") else b""
-                parsed = _read_json_body(raw) if raw else None
+                parsed = None
+                if raw:
+                    try:
+                        parsed = _read_json_body(raw)
+                    except DeepSeekError:
+                        parsed = None
                 detail = _detail_from_body(parsed)
                 hint = friendly_http_hint(e.code, detail)
                 retryable = e.code in RETRYABLE_HTTP_CODES
@@ -334,10 +340,18 @@ class Client:
                     hint, status=e.code, retryable=retryable
                 )
                 if retryable and attempt < attempts - 1:
-                    self._sleep(self.retry_backoff_s * (2 ** attempt))
+                    wait = self.retry_backoff_s * (2 ** attempt)
+                    if e.code == 429 and getattr(e, "headers", None):
+                        ra = e.headers.get("Retry-After")
+                        if ra:
+                            try:
+                                wait = min(max(float(ra), 0.1), 60.0)
+                            except ValueError:
+                                pass
+                    self._sleep(wait)
                     continue
                 raise last_err from e
-            except urllib.error.URLError as e:
+            except (urllib.error.URLError, TimeoutError, http.client.IncompleteRead) as e:
                 last_err = DeepSeekError(
                     f"DeepSeek 网络不可达：{getattr(e, 'reason', e)}。"
                     "请检查网络 / 代理 / DEEPSEEK_BASE_URL。",

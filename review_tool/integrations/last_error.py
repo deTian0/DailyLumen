@@ -17,10 +17,11 @@ from ..config import LOCAL_DIR
 DEFAULT_LAST_ERROR_NAME = "integration_last_error.json"
 
 _FORBIDDEN_KEY_RE = re.compile(
-    r"(api[_-]?key|authorization|bearer|sk-|password|secret|token|"
+    r"(api[_-]?key|authorization|bearer|sk-|wrk-|ks[_-]|password|secret|token|"
     r"pk_|raw_text|prompt|content|body|message)",
     re.I,
 )
+_SECRET_VALUE_RE = re.compile(r"(sk-|wrk-|pk_|ks_[a-z0-9]{6,}|bearer\s+\S+)", re.I)
 _ALLOWED_TOP = frozenset({
     "integration",
     "command",
@@ -59,9 +60,7 @@ def sanitize_error_record(raw: Mapping[str, Any]) -> dict[str, Any]:
             continue
         if isinstance(v, str):
             s = v.strip()
-            if _FORBIDDEN_KEY_RE.search(s) and (
-                "sk-" in s.lower() or "bearer" in s.lower() or "pk_" in s.lower()
-            ):
+            if _SECRET_VALUE_RE.search(s):
                 continue
             out[key] = s[:240]
         elif isinstance(v, bool):

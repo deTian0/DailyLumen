@@ -43,10 +43,6 @@ import urllib.error
 
 from ..config import (
     CLICKUP_BASE_URL,
-    FILLIN_FIELDS,
-    FILLIN_TASK_PREFIX,
-    FILLIN_TEMPLATE_KEYS,
-    LIST_FILLIN,
     CLICKUP_DAILY_IDS,
     CLICKUP_INBOX_PREFIX,
     CLICKUP_LIST_META,
@@ -54,9 +50,13 @@ from ..config import (
     CLICKUP_REBATE,
     CLICKUP_TIMEOUT_S,
     CLICKUP_TZ_HOURS,
+    FILLIN_FIELDS,
+    FILLIN_TASK_PREFIX,
+    FILLIN_TEMPLATE_KEYS,
     HABITS,
     HABITS_LIST_ID,
     INBOX_DIR,
+    LIST_FILLIN,
     WEEKDAY_CN,
 )
 from ..core.habits import resolve_habit

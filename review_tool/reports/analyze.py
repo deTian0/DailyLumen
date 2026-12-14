@@ -1392,7 +1392,8 @@ def _write_text(path: str, text: str) -> None:
     data = text.replace("\r\n", "\n").encode("utf-8")
     with open(path, "wb") as f:
         f.write(data)
-    back = open(path, "rb").read()
+    with open(path, "rb") as f:
+        back = f.read()
     if back != data:
         raise OSError(f"写盘回读失败: {path}")
 
@@ -1408,7 +1409,8 @@ def write_week_md(conn, iso_week: int, *, root: str | None = None,
     if check_only:
         if not os.path.isfile(path):
             return path, "missing"
-        old = open(path, "rb").read().replace(b"\r\n", b"\n").decode("utf-8")
+        with open(path, "rb") as f:
+            old = f.read().replace(b"\r\n", b"\n").decode("utf-8")
         # 忽略生成时间行再比
         def _strip_gen(t: str) -> str:
             return "\n".join(
@@ -1430,7 +1432,8 @@ def write_month_md(conn, month: int, *, root: str | None = None,
     if check_only:
         if not os.path.isfile(path):
             return path, "missing"
-        old = open(path, "rb").read().replace(b"\r\n", b"\n").decode("utf-8")
+        with open(path, "rb") as f:
+            old = f.read().replace(b"\r\n", b"\n").decode("utf-8")
 
         def _strip_gen(t: str) -> str:
             return "\n".join(

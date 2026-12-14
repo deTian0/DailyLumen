@@ -296,9 +296,9 @@ class Client:
             try:
                 _raise_from_http(int(e.code), parsed, e.headers)
             except RateLimited as rl:
-                # 尊重 Retry-After：最多睡一次再试；绝不紧循环
+                # 尊重 Retry-After（封顶 60s 防长挂起）：最多睡一次再试；绝不紧循环
                 if not _retried_429 and rl.retry_after is not None and rl.retry_after > 0:
-                    self._sleep(float(rl.retry_after))
+                    self._sleep(min(float(rl.retry_after), 60.0))
                     return self.request(
                         method, path, params=params, body=body,
                         idempotency_key=idempotency_key, _retried_429=True,

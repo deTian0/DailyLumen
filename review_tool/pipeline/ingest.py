@@ -300,51 +300,53 @@ def main(argv: list[str] | None = None) -> int:
     args = [a for a in argv if not a.startswith("--")]
 
     conn = init_db()
-    before = count(conn)
-    before_tracks = conn.execute("SELECT COUNT(*) FROM personal_tracks").fetchone()[0]
+    try:
+        before = count(conn)
+        before_tracks = conn.execute("SELECT COUNT(*) FROM personal_tracks").fetchone()[0]
 
-    if args:
-        ok = 0
-        for p in [args[0]]:
-            if not os.path.exists(p):
-                print(f"  [缺失] {p}")
-                continue
-            row = ingest_path(
+        if args:
+            ok = 0
+            for p in [args[0]]:
+                if not os.path.exists(p):
+                    print(f"  [缺失] {p}")
+                    continue
+                row = ingest_path(
+                    conn,
+                    p,
+                    overwrite=overwrite,
+                    prune_tracks=prune_tracks,
+                    allow_ai_draft=allow_ai_draft,
+                )
+                if row is not None:
+                    ok += 1
+                    _report_row(os.path.basename(p), row)
+        else:
+            ok = ingest_all(
                 conn,
-                p,
+                input_dir,
                 overwrite=overwrite,
                 prune_tracks=prune_tracks,
                 allow_ai_draft=allow_ai_draft,
             )
-            if row is not None:
-                ok += 1
-                _report_row(os.path.basename(p), row)
-    else:
-        ok = ingest_all(
-            conn,
-            input_dir,
-            overwrite=overwrite,
-            prune_tracks=prune_tracks,
-            allow_ai_draft=allow_ai_draft,
-        )
 
-    after = count(conn)
-    mode = "（整行覆盖模式）" if overwrite else "（保护模式：只补空值）"
-    print(f"\n完成: 本次入库 {ok} 条, 数据库共 {after} 条 (新增/更新 {after - before})"
-          f" {mode}")
-    tracks = conn.execute("SELECT COUNT(*) FROM personal_tracks").fetchone()[0]
-    line = f"个人打卡记录: {tracks} 条"
-    if prune_tracks and tracks != before_tracks:
-        line += f"（打卡对账删除 {before_tracks - tracks} 条陈旧项）"
-    print(line)
-    days = count_nutrition_days(conn)
-    if days:
-        print(f"食物明细: {days} 天有明细（不参与四维评分）")
-    pdays = count_promise_days(conn)
-    if pdays:
-        ptotal = conn.execute("SELECT COUNT(*) FROM promises").fetchone()[0]
-        print(f"承诺: {pdays} 天 {ptotal} 条（不参与四维评分）")
-    conn.close()
+        after = count(conn)
+        mode = "（整行覆盖模式）" if overwrite else "（保护模式：只补空值）"
+        print(f"\n完成: 本次入库 {ok} 条, 数据库共 {after} 条 (新增/更新 {after - before})"
+              f" {mode}")
+        tracks = conn.execute("SELECT COUNT(*) FROM personal_tracks").fetchone()[0]
+        line = f"个人打卡记录: {tracks} 条"
+        if prune_tracks and tracks != before_tracks:
+            line += f"（打卡对账删除 {before_tracks - tracks} 条陈旧项）"
+        print(line)
+        days = count_nutrition_days(conn)
+        if days:
+            print(f"食物明细: {days} 天有明细（不参与四维评分）")
+        pdays = count_promise_days(conn)
+        if pdays:
+            ptotal = conn.execute("SELECT COUNT(*) FROM promises").fetchone()[0]
+            print(f"承诺: {pdays} 天 {ptotal} 条（不参与四维评分）")
+    finally:
+        conn.close()
     return 0
 
 

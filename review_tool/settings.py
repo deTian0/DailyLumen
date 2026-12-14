@@ -44,7 +44,7 @@ DEFAULT_CLICKUP_TIMEOUT_S = 60.0
 
 # 本地镜像目标目录（v1.105.0）：local/ 下 git 未追踪文件 → 外部笔记库（Obsidian）
 # 默认指向用户本机 vault；可用 DAILYLUMEN_LOCAL_MIRROR_DIR 覆盖。
-DEFAULT_LOCAL_MIRROR_DIR = r"D:\Obsidian_data\每日复盘记录"
+DEFAULT_LOCAL_MIRROR_DIR = ""
 
 # DeepSeek（L-1）—— 仅 mode=deepseek 使用；默认与官方 OpenAI 兼容端点对齐
 DEFAULT_LLM_MODE = "workbuddy"
@@ -141,15 +141,24 @@ class Settings(BaseSettings):
     )
 
     # —— 凭据（.env only）——
-    keepstrong_api_key: str = ""
-    clickup_api_key: str = ""
+    keepstrong_api_key: str = Field(default="", repr=False)
+    clickup_api_key: str = Field(default="", repr=False)
     clickup_team_id: str = ""
-    weread_api_key: str = ""
+    weread_api_key: str = Field(default="", repr=False)
 
     # —— 环境差异（有默认，.env / 环境变量可覆盖）——
-    db_path: str = _DEFAULT_DB_PATH
-    history_src_dir: str | None = None
-    local_mirror_dir: str = DEFAULT_LOCAL_MIRROR_DIR
+    db_path: str = Field(
+        default=_DEFAULT_DB_PATH,
+        validation_alias=AliasChoices("DAILYLUMEN_DB_PATH", "db_path"),
+    )
+    history_src_dir: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DAILYLUMEN_HISTORY_SRC", "history_src_dir"),
+    )
+    local_mirror_dir: str = Field(
+        default=DEFAULT_LOCAL_MIRROR_DIR,
+        validation_alias=AliasChoices("DAILYLUMEN_LOCAL_MIRROR_DIR", "local_mirror_dir"),
+    )
     keepstrong_base_url: str = DEFAULT_KEEPSTRONG_BASE_URL
     keepstrong_skill_version: str = DEFAULT_KEEPSTRONG_SKILL_VERSION
     keepstrong_agent_name: str = DEFAULT_KEEPSTRONG_AGENT_NAME
@@ -188,7 +197,7 @@ class Settings(BaseSettings):
         default=DEFAULT_LLM_MODE,
         validation_alias=AliasChoices("DAILYLUMEN_LLM_MODE", "llm_mode"),
     )
-    deepseek_api_key: str = ""
+    deepseek_api_key: str = Field(default="", repr=False)
     deepseek_base_url: str = DEFAULT_DEEPSEEK_BASE_URL
     deepseek_model: str = DEFAULT_DEEPSEEK_MODEL
     deepseek_timeout_s: float = DEFAULT_DEEPSEEK_TIMEOUT_S
@@ -211,11 +220,18 @@ class Settings(BaseSettings):
         "keepstrong_base_url",
         "keepstrong_skill_version",
         "keepstrong_agent_name",
+        "keepstrong_timeout_s",
+        "keepstrong_cache_dir",
         "clickup_base_url",
+        "clickup_timeout_s",
         "deepseek_base_url",
         "deepseek_model",
+        "deepseek_timeout_s",
         "weread_base_url",
         "weread_skill_version",
+        "weread_timeout_s",
+        "db_path",
+        "local_mirror_dir",
         mode="before",
     )
     @classmethod
@@ -228,11 +244,18 @@ class Settings(BaseSettings):
                 "keepstrong_base_url": DEFAULT_KEEPSTRONG_BASE_URL,
                 "keepstrong_skill_version": DEFAULT_KEEPSTRONG_SKILL_VERSION,
                 "keepstrong_agent_name": DEFAULT_KEEPSTRONG_AGENT_NAME,
+                "keepstrong_timeout_s": DEFAULT_KEEPSTRONG_TIMEOUT_S,
+                "keepstrong_cache_dir": DEFAULT_KEEPSTRONG_CACHE_DIR,
                 "clickup_base_url": DEFAULT_CLICKUP_BASE_URL,
+                "clickup_timeout_s": DEFAULT_CLICKUP_TIMEOUT_S,
                 "deepseek_base_url": DEFAULT_DEEPSEEK_BASE_URL,
                 "deepseek_model": DEFAULT_DEEPSEEK_MODEL,
+                "deepseek_timeout_s": DEFAULT_DEEPSEEK_TIMEOUT_S,
                 "weread_base_url": DEFAULT_WEREAD_BASE_URL,
                 "weread_skill_version": DEFAULT_WEREAD_SKILL_VERSION,
+                "weread_timeout_s": DEFAULT_WEREAD_TIMEOUT_S,
+                "db_path": _DEFAULT_DB_PATH,
+                "local_mirror_dir": DEFAULT_LOCAL_MIRROR_DIR,
             }
             return defaults.get(str(info.field_name), v)
         return v
@@ -363,12 +386,23 @@ def _wrap_validation_error(exc: ValidationError) -> SettingsError:
     return SettingsError(str(exc))
 
 
-def _settings_from_env_map(merged: Mapping[str, str]) -> Settings:
-    """仅从给定 KEY=VALUE 映射构造（测试注入；不读真实 os.environ）。
+class _IsolatedSettings(Settings):
+    """仅消费 init kwargs（不碰进程 os.environ），线程安全。"""
 
-    BaseSettings 对未传入字段仍会查进程环境，故构造期间临时清空 ``os.environ``，
-    只靠 init kwargs + 字段默认值，保证 ``environ={}`` 测到的是纯默认。
-    """
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls,
+        init_settings,
+        env_settings,
+        dotenv_settings,
+        file_secret_settings,
+    ):
+        return (init_settings,)
+
+
+def _settings_from_env_map(merged: Mapping[str, str]) -> Settings:
+    """仅从给定 KEY=VALUE 映射构造（测试注入；不读真实 os.environ，线程安全）。"""
     kwargs: dict[str, Any] = {}
     for env_key, field in _ENV_TO_FIELD.items():
         if env_key not in merged:
@@ -390,16 +424,10 @@ def _settings_from_env_map(merged: Mapping[str, str]) -> Settings:
             continue
         kwargs[field] = raw
 
-    saved = dict(os.environ)
     try:
-        os.environ.clear()
-        try:
-            return Settings(_env_file=None, **kwargs)  # type: ignore[call-arg]
-        except ValidationError as e:
-            raise _wrap_validation_error(e) from e
-    finally:
-        os.environ.clear()
-        os.environ.update(saved)
+        return _IsolatedSettings(**kwargs)  # type: ignore[call-arg]
+    except ValidationError as e:
+        raise _wrap_validation_error(e) from e
 
 
 def load_settings(

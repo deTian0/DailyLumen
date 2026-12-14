@@ -559,12 +559,10 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     if verbose:
         print(f"  schema 版本: {version_before} -> {SCHEMA_VERSION}")
-        if isinstance(rebuilt, list):
+        if rebuilt:
             print("  daily_reviews 重建: exercise_src 约束放行 'zero'")
-            if rebuilt:
+            if isinstance(rebuilt, list):
                 print(f"  ⚠️ 遗留列未入新 schema（数据仅存备份）: {', '.join(rebuilt)}")
-        elif rebuilt:
-            print("  daily_reviews 重建: exercise_src 约束放行 'zero'")
         if tracks_rows:
             print(f"  personal_tracks 归一化: {tracks_rows} 条规范记录")
         if body_created:
@@ -1364,7 +1362,7 @@ def clickup_self_day(conn: sqlite3.Connection, date_str: str) -> dict:
         (date_str,),
     ).fetchone()
     n = int(row["n"] or 0) if row else 0
-    return {"count": n, "max_minutes": float(row["m"]) if row and row["m"] else None}
+    return {"count": n, "max_minutes": float(row["m"]) if row and row["m"] is not None else None}
 
 
 def count_clickup_days(conn: sqlite3.Connection) -> int:

@@ -37,6 +37,7 @@ from ..config import (
     BODY_TARGETS,
     FUSE_RULES,
     HABIT_FRESHNESS_LAG_DAYS,
+    HISTORY_GAP_IGNORED_RANGES,
     INPUT_DIR,
     PROFILE,
     PROMISE_DECLINED_BUCKET,
@@ -44,7 +45,6 @@ from ..config import (
     TRACK_ADHERENCE_ALERT,
     get_llm_mode,
 )
-from ..config import HISTORY_GAP_IGNORED_RANGES
 from ..core.body import (
     WEEK_SPIKE_KG,
     distance_to_target,
