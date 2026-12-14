@@ -84,14 +84,14 @@ def promises(conn, start: str | None = None, end: str | None = None) -> dict[str
     return _pack(data, m.render(data))
 
 
-def correlate(conn, min_samples: int | None = None) -> dict[str, Any]:
-    """= ``correlate [--min-samples N]``。"""
+def correlate(conn, min_samples: int | None = None, *, max_lag: int = 0) -> dict[str, Any]:
+    """= ``correlate [--min-samples N] [--max-lag 0..3]``。"""
     from ..reports import correlate as m
 
     n = m.MIN_SAMPLES if min_samples is None else min_samples
     if n < 2:
         raise QueryError(422, "invalid_request", "min_samples 至少为 2")
-    data = m.collect(conn, min_samples=n)
+    data = m.collect(conn, min_samples=n, max_lag=max_lag)
     return _pack(data, m.render(data))
 
 

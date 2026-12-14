@@ -93,9 +93,12 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
         return {"dismissed": True, "record": rec}
 
     @router.get("/correlate", response_model=DomainOut)
-    def get_correlate(min_samples: int | None = Query(default=None)) -> dict[str, Any]:
+    def get_correlate(
+        min_samples: int | None = Query(default=None),
+        max_lag: int = Query(default=0, ge=0, le=3),
+    ) -> dict[str, Any]:
         with readonly(db_path) as conn:
-            return lq.correlate(conn, min_samples)
+            return lq.correlate(conn, min_samples, max_lag=max_lag)
 
     # D2：今日训练日只读状态（练练旁证 + md 是否已同步）；不影响 is_healthy
     @router.get("/training-day")

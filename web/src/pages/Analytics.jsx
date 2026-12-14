@@ -78,6 +78,7 @@ export default function Analytics({ toast }) {
   const [kind, setKind] = useState('trends')
   const [rangeDays, setRangeDays] = useState(30)
   const stats = useAsync((signal) => api.stats({ signal }), [])
+  const corr = useAsync((signal) => api.life('correlate', { max_lag: 3 }, { signal }), [])
   const s = stats.data
 
   async function downloadSvg() {
@@ -181,6 +182,44 @@ export default function Analytics({ toast }) {
           <p className="chart-hint">默认只显示前两条主系列；点图例可开关其余维度。</p>
         )}
         <ChartView kind={kind} label={CHARTS.find((c) => c.id === kind).label} rangeDays={rangeDays} />
+      </Card>
+
+      <Card title="跨维滞后相关（lag 0–3 天）" meta={corr.data?.data?.disclaimer || '相关≠因果'}>
+        {corr.error ? (
+          <ErrorBox error={corr.error} onRetry={corr.reload} />
+        ) : !corr.data ? (
+          <Loading label="正在计算滞后相关…" />
+        ) : (
+          <div className="md-table" tabIndex={0} role="region" aria-label="滞后相关表">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">指标对</th>
+                  <th scope="col">lag 0d</th>
+                  <th scope="col">lag +1d</th>
+                  <th scope="col">lag +2d</th>
+                  <th scope="col">lag +3d</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(corr.data.data?.pairs || []).map((p) => (
+                  <tr key={`${p.left}-${p.right}`}>
+                    <th scope="row">{p.label}</th>
+                    {(p.lags || []).map((lg) => (
+                      <td key={lg.lag}>
+                        {!lg.sufficient
+                          ? `数据不足 (n=${lg.n})`
+                          : lg.r === null
+                            ? `— (n=${lg.n})`
+                            : `${lg.r >= 0 ? '+' : ''}${lg.r.toFixed(3)} (n=${lg.n}, ${lg.confidence})`}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </>
   )

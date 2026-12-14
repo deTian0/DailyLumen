@@ -18,11 +18,15 @@ from __future__ import annotations
 import json
 import math
 import sys
+from datetime import datetime, timedelta
 
 from ..storage.db import init_db, load_body_metrics
 
 # 样本门槛：低于此值只输出观察，不输出相关系数结论
 MIN_SAMPLES = 10
+# 滞后相关（C3）默认样本门槛（<21 天明确标注「数据不足」）
+LAG_MIN_SAMPLES = 21
+MAX_ALLOWED_LAG = 3
 
 # (左键, 右键, 显示名) —— 键对应 collect 里对齐后的列
 PAIRS: tuple[tuple[str, str, str], ...] = (
@@ -111,16 +115,44 @@ def _aligned_series(conn, month: int | None = None) -> dict[str, dict[str, float
     return by_date
 
 
+def confidence_hint(r: float | None, n: int, *, min_samples: int = LAG_MIN_SAMPLES) -> str:
+    """基于样本量与 |t| 给出置信度提示（仅陈述统计稳定性，不下因果结论）。"""
+    if n < min_samples:
+        return "数据不足"
+    if r is None or n <= 2:
+        return "无法评估"
+    if abs(r) >= 1.0:
+        return "高（近似完全共线，注意样本结构）"
+    t_val = abs(r) * math.sqrt((n - 2) / max(1e-12, 1.0 - r * r))
+    if t_val >= 2.8 and n >= 30:
+        return "高（n≥30，统计较稳）"
+    if t_val >= 2.0:
+        return "中（初步显著，仍需更多样本）"
+    return "低（波动区间宽，仅作参考）"
+
+
 def _pair_samples(
     by_date: dict[str, dict[str, float | None]],
     left: str,
     right: str,
+    *,
+    lag: int = 0,
 ) -> tuple[list[float], list[float]]:
     xs: list[float] = []
     ys: list[float] = []
     for d in sorted(by_date):
-        row = by_date[d]
-        a, b = row.get(left), row.get(right)
+        row_l = by_date[d]
+        if lag == 0:
+            row_r = row_l
+        else:
+            try:
+                target_d = (datetime.strptime(d, "%Y-%m-%d") + timedelta(days=lag)).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+            row_r = by_date.get(target_d)
+            if row_r is None:
+                continue
+        a, b = row_l.get(left), row_r.get(right)
         if a is None or b is None:
             continue
         xs.append(a)
@@ -128,35 +160,60 @@ def _pair_samples(
     return xs, ys
 
 
-def collect(conn, *, min_samples: int = MIN_SAMPLES,
-            month: int | None = None) -> dict:
+def collect(
+    conn,
+    *,
+    min_samples: int = MIN_SAMPLES,
+    month: int | None = None,
+    max_lag: int = 0,
+    lag_min_samples: int = LAG_MIN_SAMPLES,
+) -> dict:
     """汇聚跨维关联（结构化，供文本 / JSON 共用）。
 
-    month（形如 202610）给定时只在月窗口内计算（M27 深评用）。
+    ``max_lag`` ∈ ``0..3`` 时额外计算滞后 1..max_lag 天关联（左指标在 d 日，右指标在 d+lag 日），
+    样本不足 ``lag_min_samples``（默认 21 天）时显式标记「数据不足」。
     """
+    max_lag = max(0, min(MAX_ALLOWED_LAG, int(max_lag)))
     by_date = _aligned_series(conn, month=month)
     pairs_out: list[dict] = []
     for left, right, label in PAIRS:
-        xs, ys = _pair_samples(by_date, left, right)
+        xs, ys = _pair_samples(by_date, left, right, lag=0)
         n = len(xs)
         sufficient = n >= min_samples
+        r_val = pearson(xs, ys) if sufficient else None
         entry: dict = {
             "left": left,
             "right": right,
             "label": label,
             "n": n,
             "sufficient": sufficient,
-            "r": None,
-            "strength": None,
+            "r": None if r_val is None else round(r_val, 3),
+            "strength": strength_label(r_val) if sufficient else None,
+            "confidence": confidence_hint(r_val, n, min_samples=min_samples),
         }
-        if sufficient:
-            r = pearson(xs, ys)
-            entry["r"] = None if r is None else round(r, 3)
-            entry["strength"] = strength_label(r)
+        if max_lag > 0:
+            lags_out: list[dict] = []
+            for lag in range(0, max_lag + 1):
+                lx, ly = _pair_samples(by_date, left, right, lag=lag)
+                ln = len(lx)
+                lsuf = ln >= lag_min_samples
+                lr = pearson(lx, ly) if lsuf else None
+                lags_out.append({
+                    "lag": lag,
+                    "n": ln,
+                    "sufficient": lsuf,
+                    "r": None if lr is None else round(lr, 3),
+                    "strength": strength_label(lr) if lsuf else None,
+                    "confidence": confidence_hint(lr, ln, min_samples=lag_min_samples),
+                    "status": "ok" if lsuf else "数据不足",
+                })
+            entry["lags"] = lags_out
         pairs_out.append(entry)
 
     return {
         "min_samples": min_samples,
+        "lag_min_samples": lag_min_samples,
+        "max_lag": max_lag,
         "date_count": len(by_date),
         "pairs": pairs_out,
         "disclaimer": "相关≠因果：以下仅陈述相关性，不下因果判断。",
@@ -191,12 +248,23 @@ def render(data: dict) -> str:
                 strength = p["strength"] or "?"
                 direction = "正" if r > 0 else ("负" if r < 0 else "零")
                 L.append(
-                    f"  相关系数 r={r:+.3f}（{direction}相关 · 强度 {strength}）"
+                    f"  相关系数 r={r:+.3f}（{direction}相关 · 强度 {strength} · 置信度: {p.get('confidence', '—')}）"
                 )
                 L.append(
                     "  陈述：两指标同日取值呈上述相关；"
                     "相关不等于因果，勿据此改训练/饮食处方。"
                 )
+        lags = p.get("lags") or []
+        if lags:
+            parts = []
+            for lg in lags:
+                if not lg["sufficient"]:
+                    parts.append(f"lag+{lg['lag']}d: 数据不足(n={lg['n']})")
+                elif lg["r"] is None:
+                    parts.append(f"lag+{lg['lag']}d: —(n={lg['n']})")
+                else:
+                    parts.append(f"lag+{lg['lag']}d: r={lg['r']:+.3f}(n={lg['n']},{lg['confidence']})")
+            L.append("  滞后相关(0–" + str(data.get("max_lag", 0)) + "天): " + " | ".join(parts))
         L.append("")
 
     return "\n".join(L).rstrip() + "\n"
@@ -214,12 +282,26 @@ def main(argv: list[str] | None = None) -> int:
     as_json = False
     min_samples = MIN_SAMPLES
     month: int | None = None
+    max_lag = 0
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--json":
             as_json = True
             i += 1
+        elif a in ("--max-lag", "--lag"):
+            if i + 1 >= len(argv):
+                print(f"correlate: {a} 需要 0–3 的整数", file=sys.stderr)
+                return 2
+            try:
+                max_lag = int(argv[i + 1])
+            except ValueError:
+                print(f"correlate: {a} 需要 0–3 的整数", file=sys.stderr)
+                return 2
+            if not (0 <= max_lag <= MAX_ALLOWED_LAG):
+                print(f"correlate: {a} 必须在 0–{MAX_ALLOWED_LAG} 之间", file=sys.stderr)
+                return 2
+            i += 2
         elif a == "--min-samples":
             if i + 1 >= len(argv):
                 print("correlate: --min-samples 需要整数", file=sys.stderr)
@@ -252,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = init_db()
     try:
-        data = collect(conn, min_samples=min_samples, month=month)
+        data = collect(conn, min_samples=min_samples, month=month, max_lag=max_lag)
     finally:
         conn.close()
 
