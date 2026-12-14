@@ -281,4 +281,17 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
         return wo.confirm(store, body.token, db_path=db_path, backup_dir=backup_dir,
                           env=env, cu_client=cu_client, ks_client=ks_client)
 
+    @router.post("/quick-entry/preview")
+    def post_quick_entry_preview(
+        text: str = Query(...),
+        date: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        """D2：一句话快速录入预览（只读解析与 diff，不写入）。"""
+        import datetime as _dt
+
+        from ..pipeline.quick_entry import preview_quick_entry
+
+        day = date or _dt.date.today().isoformat()
+        return preview_quick_entry(text, day)
+
     return router

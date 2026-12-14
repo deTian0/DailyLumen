@@ -230,6 +230,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "migrate": (
         _lazy(".pipeline.migrate_cli"),
         "migrate [--dry-run] [--db PATH] [--backup-dir DIR] [--verbose]"),
+    "quick-entry": (
+        _lazy(".pipeline.quick_entry"),
+        "quick-entry TEXT [--date YYYY-MM-DD] [--md PATH] [--write]"),
     "version": (_version, "version"),
 }
 
@@ -260,7 +263,7 @@ def disabled_commands() -> set[str]:
 
 _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("日常闭环", (
-        "day-help", "steward", "daily-pull", "ingest", "finalize", "doctor",
+        "day-help", "steward", "daily-pull", "quick-entry", "ingest", "finalize", "doctor",
         "llm-day", "llm-vision", "llm-review", "llm-finalize", "inbox-archive",
         "new-day",
     )),
