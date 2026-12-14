@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 import os
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from .config_catalogs import (  # noqa: F401
     ACTIVE_HABITS,
@@ -182,6 +182,13 @@ ANOMALY_RULES: dict[str, float | int] = {
     "window_days": 28,
     "k_sigma": 2.0,
     "min_points": 10,
+}
+
+# 每日复盘提醒（D3）：到点未入库时触发系统通知（可选 ClickUp 评论）
+REMIND_RULES: dict[str, Any] = {
+    "enabled": True,
+    "time": "21:30",
+    "channel": "toast",
 }
 
 # 本地镜像目标目录（v1.105.0）——「local/ 下 git 未追踪文件」的镜像落点。

@@ -233,6 +233,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "quick-entry": (
         _lazy(".pipeline.quick_entry"),
         "quick-entry TEXT [--date YYYY-MM-DD] [--md PATH] [--write]"),
+    "remind": (
+        _lazy(".pipeline.remind"),
+        "remind [--date YYYY-MM-DD] [--force] [--dry-run] [--db PATH]"),
     "version": (_version, "version"),
 }
 
@@ -263,9 +266,9 @@ def disabled_commands() -> set[str]:
 
 _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("日常闭环", (
-        "day-help", "steward", "daily-pull", "quick-entry", "ingest", "finalize", "doctor",
-        "llm-day", "llm-vision", "llm-review", "llm-finalize", "inbox-archive",
-        "new-day",
+        "day-help", "steward", "daily-pull", "quick-entry", "remind", "ingest",
+        "finalize", "doctor", "llm-day", "llm-vision", "llm-review", "llm-finalize",
+        "inbox-archive", "new-day",
     )),
     ("采集与同步", (
         "clickup", "clickup-fillin", "clickup-push", "clickup-habit",
