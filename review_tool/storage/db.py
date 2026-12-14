@@ -15,6 +15,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
+from typing import Any
 
 from ..config import BACKUP_DIR, BACKUP_KEEP_RECENT, BACKUP_KEEP_WEEKLY, DB_PATH, SCHEMA_PATH
 from ..core.tracks import normalize_legacy_item
@@ -380,15 +381,67 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
 # 连接 / 建表
 # ---------------------------------------------------------------------------
 
+SQLITE_BUSY_TIMEOUT_MS = 5000
+
+
+def _is_busy_error(exc: sqlite3.OperationalError) -> bool:
+    msg = str(exc).lower()
+    return "locked" in msg or "busy" in msg
+
+
+def run_with_retry(
+    fn,
+    *,
+    retries: int = 5,
+    base_delay_s: float = 0.05,
+) -> Any:
+    """对瞬态 SQLite ``locked`` / ``busy`` 错误做指数退避重试（B5）。"""
+    import random
+    import time
+
+    attempt = 0
+    while True:
+        try:
+            return fn()
+        except sqlite3.OperationalError as e:
+            if not _is_busy_error(e) or attempt >= retries:
+                raise
+            delay = base_delay_s * (2 ** attempt) + random.uniform(0, base_delay_s)
+            time.sleep(delay)
+            attempt += 1
+
+
+def write_transaction(
+    conn: sqlite3.Connection,
+    fn,
+    *,
+    retries: int = 5,
+    base_delay_s: float = 0.05,
+) -> Any:
+    """以 ``BEGIN IMMEDIATE`` 事务执行写操作并在 ``locked/busy`` 时退避重试，避免 WAL 升级死锁。"""
+    def _once() -> Any:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            res = fn(conn)
+            conn.commit()
+            return res
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+    return run_with_retry(_once, retries=retries, base_delay_s=base_delay_s)
+
+
 def get_conn(db_path: str | None = None) -> sqlite3.Connection:
     """打开数据库连接（row_factory=sqlite3.Row，启用 WAL + busy_timeout）。
 
     :param db_path: 指定数据库文件；省略则用 config.DB_PATH。
     """
     target = db_path or DB_PATH
-    conn = sqlite3.connect(target)
+    conn = sqlite3.connect(target, timeout=SQLITE_BUSY_TIMEOUT_MS / 1000.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
     if target != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")
