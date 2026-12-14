@@ -29,7 +29,6 @@ import datetime
 import json
 import os
 import sys
-import urllib.error
 from collections.abc import Callable
 from typing import Any
 
@@ -125,10 +124,14 @@ def collect(
             client.iter_training_records(start_s, end_s)
         )
         bundle["records"] = records
-        for rec in records:
-            acts = rec.get("actions") or []
-            if isinstance(acts, list):
-                client.remember_actions(acts)
+        all_acts = [
+            act
+            for rec in records
+            if isinstance(rec.get("actions"), list)
+            for act in rec["actions"]
+        ]
+        if all_acts:
+            client.remember_actions(all_acts)
     if "body" in types:
         bundle["body_profile"] = client.body_profile()
         bundle["body_logs"] = client.body_logs(

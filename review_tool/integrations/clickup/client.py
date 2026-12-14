@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ...config import CLICKUP_BASE_URL, CLICKUP_TIMEOUT_S
+from .._http import urlopen_with_retry
 
 # ClickUp list 任务接口单页上限 100 —— 超过就必须翻页，否则静默少拿
 PAGE_SIZE = 100
@@ -53,25 +54,27 @@ def http_get(
     timeout: float = CLICKUP_TIMEOUT_S,
     base_url: str = CLICKUP_BASE_URL,
     urlopen=None,
+    sleep=None,
 ) -> dict:
     """GET 一个 ClickUp API 路径，返回解析后的 JSON。
 
-    遇 429（每分钟每 token 限额）按 ``X-RateLimit-Reset`` 有上限地等待后重试，
-    重试次数耗尽仍 429 则原样抛出，由上层映射为 ``rate_limited``。
+    遇 429（每分钟每 token 限额）或 5xx 按退避有上限地等待后重试，
+    重试次数耗尽仍失败则原样抛出，由上层映射为 ``rate_limited`` / ``upstream_error``。
     """
-    opener = urlopen or urllib.request.urlopen
     req = urllib.request.Request(base_url.rstrip("/") + path)
     for k, v in auth_headers(key).items():
         req.add_header(k, v)
-    for attempt in range(RATE_LIMIT_RETRIES + 1):
-        try:
-            with opener(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            if e.code != 429 or attempt >= RATE_LIMIT_RETRIES:
-                raise
-            time.sleep(_rate_limit_wait(e))
-    raise AssertionError("unreachable")  # pragma: no cover
+    raw = urlopen_with_retry(
+        req,
+        timeout=timeout,
+        urlopen=urlopen,
+        sleep=sleep or time.sleep,
+        max_retries=RATE_LIMIT_RETRIES,
+        retry_statuses=frozenset({429, 502, 503, 504}),
+        retry_network=False,
+        max_wait_s=RATE_LIMIT_MAX_WAIT_S,
+    )
+    return json.loads(raw.decode("utf-8"))
 
 
 def http_put(
@@ -82,17 +85,26 @@ def http_put(
     timeout: float = CLICKUP_TIMEOUT_S,
     base_url: str = CLICKUP_BASE_URL,
     urlopen=None,
+    sleep=None,
 ) -> dict:
-    """PUT 一个 ClickUp API 路径，返回解析后的 JSON。"""
-    opener = urlopen or urllib.request.urlopen
+    """PUT 一个 ClickUp API 路径，返回解析后的 JSON（遇 429 有上限重试）。"""
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         base_url.rstrip("/") + path, data=data, method="PUT"
     )
     for k, v in auth_headers(key, json_body=True).items():
         req.add_header(k, v)
-    with opener(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    raw = urlopen_with_retry(
+        req,
+        timeout=timeout,
+        urlopen=urlopen,
+        sleep=sleep or time.sleep,
+        max_retries=RATE_LIMIT_RETRIES,
+        retry_statuses=frozenset({429}),
+        retry_network=False,
+        max_wait_s=RATE_LIMIT_MAX_WAIT_S,
+    )
+    return json.loads(raw.decode("utf-8"))
 
 
 def http_post(
@@ -103,17 +115,26 @@ def http_post(
     timeout: float = CLICKUP_TIMEOUT_S,
     base_url: str = CLICKUP_BASE_URL,
     urlopen=None,
+    sleep=None,
 ) -> dict:
-    """POST 一个 ClickUp API 路径，返回解析后的 JSON。"""
-    opener = urlopen or urllib.request.urlopen
+    """POST 一个 ClickUp API 路径，返回解析后的 JSON（遇 429 有上限重试）。"""
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         base_url.rstrip("/") + path, data=data, method="POST"
     )
     for k, v in auth_headers(key, json_body=True).items():
         req.add_header(k, v)
-    with opener(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    raw = urlopen_with_retry(
+        req,
+        timeout=timeout,
+        urlopen=urlopen,
+        sleep=sleep or time.sleep,
+        max_retries=RATE_LIMIT_RETRIES,
+        retry_statuses=frozenset({429}),
+        retry_network=False,
+        max_wait_s=RATE_LIMIT_MAX_WAIT_S,
+    )
+    return json.loads(raw.decode("utf-8"))
 
 
 def http_delete(
@@ -123,19 +144,27 @@ def http_delete(
     timeout: float = CLICKUP_TIMEOUT_S,
     base_url: str = CLICKUP_BASE_URL,
     urlopen=None,
+    sleep=None,
 ) -> dict | None:
-    """DELETE；响应体可为空。"""
-    opener = urlopen or urllib.request.urlopen
+    """DELETE；响应体可为空（遇 429 有上限重试）。"""
     req = urllib.request.Request(
         base_url.rstrip("/") + path, method="DELETE"
     )
     for k, v in auth_headers(key).items():
         req.add_header(k, v)
-    with opener(req, timeout=timeout) as resp:
-        raw = resp.read()
-        if not raw:
-            return None
-        return json.loads(raw.decode("utf-8"))
+    raw = urlopen_with_retry(
+        req,
+        timeout=timeout,
+        urlopen=urlopen,
+        sleep=sleep or time.sleep,
+        max_retries=RATE_LIMIT_RETRIES,
+        retry_statuses=frozenset({429}),
+        retry_network=False,
+        max_wait_s=RATE_LIMIT_MAX_WAIT_S,
+    )
+    if not raw:
+        return None
+    return json.loads(raw.decode("utf-8"))
 
 
 class Client:

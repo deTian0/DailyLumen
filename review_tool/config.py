@@ -1098,11 +1098,11 @@ CLICKUP_LISTS = [
     {"id": LIST_ANNUAL, "name": "2026 年度目标", "role": "长期方向", "daily": False},
 ]
 
-# 不传 ``--list`` 时采哪些（顺序即素材简报里的分组顺序）
-CLICKUP_DAILY_IDS = tuple(item["id"] for item in CLICKUP_LISTS if item["daily"])
+# 不传 ``--list`` 时采哪些（顺序即素材简报里的分组顺序；过滤未配置的空 ID）
+CLICKUP_DAILY_IDS = tuple(item["id"] for item in CLICKUP_LISTS if item["daily"] and item["id"])
 
-# list id -> 中文名 / 用途（渲染素材简报分组标题用）
-CLICKUP_LIST_META = {item["id"]: item for item in CLICKUP_LISTS}
+# list id -> 中文名 / 用途（渲染素材简报分组标题用；跳过未配置的空 ID 避免空键碰撞）
+CLICKUP_LIST_META = {item["id"]: item for item in CLICKUP_LISTS if item["id"]}
 
 # 素材简报文件名前缀（落 ``每日复盘/收件箱/``；该目录不参与 ingest 扫描）
 CLICKUP_INBOX_PREFIX = "clickup-素材"

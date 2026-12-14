@@ -416,7 +416,7 @@ class Client:
         out: list[dict] = []
         for page in range(1, MAX_PAGES + 1):
             data = self.get(
-                f"/api/v1/ai/training/actions/{action_id}/history",
+                f"/api/v1/ai/training/actions/{urllib.parse.quote(str(action_id), safe='')}/history",
                 params={
                     "startDate": to_day_str(start_date),
                     "endDate": to_day_str(end_date),
@@ -566,7 +566,7 @@ class Client:
         if right_weight is not None:
             body["rightWeight"] = str(right_weight)
         resp = self.post(
-            f"/api/v1/ai/training/actions/{action_id}/weight",
+            f"/api/v1/ai/training/actions/{urllib.parse.quote(str(action_id), safe='')}/weight",
             body,
             idempotency_key=key,
         )
@@ -669,7 +669,7 @@ class Client:
         key = idempotency_key or new_idempotency_key()
         body = {"userConfirmed": True, "actions": actions}
         resp = self.post(
-            f"/api/v1/ai/training/templates/{template_id}/actions",
+            f"/api/v1/ai/training/templates/{urllib.parse.quote(str(template_id), safe='')}/actions",
             body,
             idempotency_key=key,
         )
@@ -705,7 +705,7 @@ class Client:
         key = idempotency_key or new_idempotency_key()
         body: dict[str, Any] = {"userConfirmed": True, "command": cmd, **extra}
         resp = self.post(
-            f"/api/v1/ai/training/running-plans/{running_plan_id}/commands",
+            f"/api/v1/ai/training/running-plans/{urllib.parse.quote(str(running_plan_id), safe='')}/commands",
             body,
             idempotency_key=key,
         )

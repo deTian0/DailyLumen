@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ...config import SETTINGS
+from .._http import urlopen_with_retry
 from .creds import CredError, load_api_key
 
 Opener = Callable[..., Any]
@@ -82,8 +83,14 @@ class Client:
             method="POST",
         )
         try:
-            with self.opener(req, timeout=self.timeout) as resp:
-                raw = resp.read()
+            raw = urlopen_with_retry(
+                req,
+                timeout=self.timeout,
+                urlopen=self.opener,
+                max_retries=1,
+                retry_statuses=frozenset({429, 502, 503, 504}),
+                retry_network=False,
+            )
         except urllib.error.HTTPError as e:
             detail = ""
             try:
