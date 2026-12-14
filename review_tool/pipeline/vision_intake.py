@@ -15,10 +15,11 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from ..config import WEEKDAY_CN
@@ -33,6 +34,7 @@ from ..core.llm_contract import (
     parse_model_structured,
 )
 from ..core.llm_mode import LLM_MODE_DEEPSEEK, LLM_MODE_WORKBUDDY, normalize_llm_mode
+from ..integrations.llm.stub import StubLLMProvider
 from .deepseek import (
     Client,
     DeepSeekCredError,
@@ -49,23 +51,32 @@ from .md_data_block import (
     extract_data_block_body,
     write_data_block_fields,
 )
+from .vision_preview import build_preview
 
 USAGE = (
     "llm-vision --image PATH [--image PATH ...] --date YYYY-MM-DD "
-    "[--kind auto|diet|sleep|screen] "
+    "[--kind auto|diet|sleep|screen|mi-sleep|screen-day|screen-apps] "
+    "[--from-json PATH] [--show-payload] "
     "[--write] [--dry-run] [--diff] [--stdout] [--md PATH]"
 )
 
 _OPTIONAL_HINT = "、".join(sorted(OPTIONAL_CONTRACT_FIELDS))
 
-VISION_KINDS = ("auto", "diet", "sleep", "screen")
+VISION_KINDS = (
+    "auto", "diet", "sleep", "screen",
+    "mi-sleep", "screen-day", "screen-apps",
+)
 
 # 分类型只关注这些键，降低串字段（auto = 全量契约）
+# 旧键 sleep/screen 保留；新键映射到扩展字段
 KIND_FIELD_ALLOWLIST: dict[str, tuple[str, ...]] = {
     "auto": CONTRACT_DATA_FIELDS,
     "diet": DIET_FIELDS + ("体重_kg",),  # 薄荷偶带体重
     "sleep": SLEEP_FIELDS,
     "screen": ("手机屏幕_h",),
+    "mi-sleep": SLEEP_FIELDS + ("起床时间", "深睡比例", "清醒次数"),
+    "screen-day": ("手机屏幕_h",),
+    "screen-apps": ("手机屏幕_h",),
 }
 
 
@@ -126,6 +137,54 @@ def normalize_vision_kind(kind: str | None) -> str:
     return k
 
 
+def image_content_hash(path: str) -> str:
+    """图片内容 SHA-256（去重用）。"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def dedupe_images_by_hash(paths: Sequence[str]) -> tuple[list[str], list[dict[str, str]]]:
+    """按内容哈希去重，保留首次出现；返回 (保留列表, 跳过记录)。"""
+    seen: dict[str, str] = {}
+    kept: list[str] = []
+    skipped: list[dict[str, str]] = []
+    for p in paths:
+        digest = image_content_hash(p)
+        if digest in seen:
+            skipped.append({"path": p, "duplicate_of": seen[digest], "hash": digest})
+            continue
+        seen[digest] = p
+        kept.append(p)
+    return kept, skipped
+
+
+def infer_preview_kind(kind: str, fields: Mapping[str, Any]) -> str:
+    """auto 时按字段启发式选预览模板；显式 kind 原样返回。
+
+    mi-sleep 模板必填 bedtime：仅有 ``睡眠时长_h`` 时不选它，避免 legacy
+    auto 多图合并（饮食+睡眠时长）被 reject 闸门误伤。
+    """
+    if kind != "auto":
+        return kind
+    keys = set(fields)
+    has_sleep = bool(keys & {"睡眠时长_h", "sleep_h"})
+    has_bedtime = bool(keys & {"入睡时间", "bedtime"})
+    has_phone = bool(keys & {"手机屏幕_h", "phone_h"})
+    has_diet = bool(keys & {"饮食热量_kcal", "diet_kcal", "碳水_g", "carbs_g"})
+    if has_sleep and has_bedtime:
+        return "mi-sleep"
+    if has_phone and not has_diet:
+        return "screen-day"
+    if has_diet:
+        return "diet"
+    if has_phone:
+        return "screen-day"
+    return "diet"
+
+
 def filter_fields_for_kind(
     fields: dict[str, Any], kind: str
 ) -> dict[str, Any]:
@@ -145,12 +204,6 @@ def _normalize_images(image_path: str | Sequence[str]) -> list[str]:
     if not paths:
         raise ValueError("至少提供一张 --image")
     return paths
-
-
-def _normalize_images(image_path: str | Sequence[str]) -> list[str]:
-    if isinstance(image_path, str):
-        return [image_path]
-    return list(image_path)
 
 
 def _vision_one(
@@ -297,19 +350,105 @@ def run_vision_intake(
     log_path: str | None = None,
     skip_runlog: bool = False,
     kind: str = "auto",
+    from_json: str | Mapping[str, Any] | None = None,
+    show_payload: bool = False,
+    require_validation: bool = True,
 ) -> dict[str, Any]:
-    """图片（可多张）→ Vision → 契约字段合并 → 可选写入 md 数据块。"""
+    """图片（可多张）→ Vision → 契约字段合并 → 可选写入 md 数据块。
+
+    ``from_json``：workbuddy / 宿主提交的结构化 JSON（路径或 dict），走同一套
+    预览校验；``require_validation`` 为真时 ``reject`` 级结果禁止 ``write``。
+    """
     m = normalize_llm_mode(mode) if mode is not None else get_llm_mode()
-    images = _normalize_images(image_path)
+    images = _normalize_images(image_path) if image_path else []
     kind = normalize_vision_kind(kind)
-    log_kw = {"skip": skip_runlog, "log_path": log_path, "mode": m, "day": day, "image_count": len(images)}
+    log_kw: dict[str, Any] = {
+        "skip": skip_runlog, "log_path": log_path, "mode": m,
+        "day": day, "image_count": len(images),
+    }
+
+    # --from-json：不强制 deepseek，走 preview 校验
+    structured: dict[str, Any] | None = None
+    if from_json is not None:
+        if isinstance(from_json, Mapping):
+            structured = dict(from_json)
+        else:
+            with open(str(from_json), encoding="utf-8") as f:
+                structured = json.load(f)
+            if not isinstance(structured, dict):
+                raise ValueError("--from-json 须为 JSON object")
+
+    skipped_dupes: list[dict[str, str]] = []
+    if images:
+        images, skipped_dupes = dedupe_images_by_hash(images)
+        log_kw["image_count"] = len(images)
+
+    if structured is not None:
+        preview_kind = infer_preview_kind(kind, structured)
+        preview = build_preview(
+            StubLLMProvider(structured=structured),
+            [],
+            day=day,
+            kind=preview_kind,
+            structured=structured,
+        )
+        if show_payload:
+            preview["payload_preview"] = structured
+        if write and require_validation and not preview.get("can_confirm", False):
+            raise ValueError(
+                f"校验为 {preview.get('level')}，拒绝写入（reject 闸门）"
+            )
+        write_fields = {
+            k: v for k, v in structured.items()
+            if k in CONTRACT_DATA_FIELDS and v not in (None, "")
+        }
+        path = md_path or review_md_path(day)
+        try:
+            wd = "星期" + WEEKDAY_CN[datetime.date.fromisoformat(day).weekday()]
+        except ValueError:
+            wd = ""
+        classification = classify_contract_fields(write_fields)
+        result = {
+            "day": day, "weekday": wd, "mode": m, "kind": kind,
+            "images": list(images), "image": images[0] if images else "",
+            "md_path": path, "fields": write_fields, "classification": classification,
+            "raw_text": "", "conflicts": preview.get("conflicts") or [],
+            "failed_images": [], "ok_images": [], "merge_strategy": "from_json",
+            "written": False, "changed": False, "before_block": "",
+            "after_block": "", "diff_lines": [],
+            "preview": preview, "skipped_duplicates": skipped_dupes,
+            "validation_level": preview.get("level"),
+        }
+        _preview_md_diff(path, write_fields, result)
+        if write:
+            if not os.path.isfile(path):
+                raise FileNotFoundError(f"找不到复盘 md：{path}")
+            w = write_data_block_fields(path, write_fields)
+            result["changed"] = w["changed"]
+            if w["written"]:
+                result.update({
+                    "written": True, "pending_review": True,
+                    "before_block": w["before_block"],
+                    "after_block": w["after_block"],
+                    "diff_lines": w["diff_lines"],
+                })
+        _log_vision_run(
+            **log_kw, ok=True, written=bool(result["written"]),
+            changed=bool(result["changed"]),
+            filled_fields=classification.get("filled", [])[:20],
+            missing_fields=classification.get("missing", [])[:20],
+            provider="workbuddy" if m == LLM_MODE_WORKBUDDY else "stub",
+            model="from-json",
+        )
+        return result
 
     if m != LLM_MODE_DEEPSEEK:
         _log_vision_run(**log_kw, ok=False, error_kind="mode", error_summary=f"mode={m} 禁止调 DeepSeek")
         raise DeepSeekModeError(
             f"当前 DAILYLUMEN_LLM_MODE={m!r}，llm-vision 仅在 {LLM_MODE_DEEPSEEK!r} 模式下调用读图 API。"
             f"\nworkbuddy 模式请由宿主按 skill `daily-review-intake` §3.5–3.6 读图后手写/代写 md 数据块，再 ingest。"
-            f"（或设 DAILYLUMEN_LLM_MODE={LLM_MODE_DEEPSEEK}）；{LLM_MODE_WORKBUDDY!r}=宿主代劳，仓库不调外部模型。"
+            f"或使用 --from-json 提交结构化 JSON；"
+            f"或设 DAILYLUMEN_LLM_MODE={LLM_MODE_DEEPSEEK}）；{LLM_MODE_WORKBUDDY!r}=宿主代劳，仓库不调外部模型。"
         )
     for p in images:
         if not os.path.isfile(p):
@@ -318,9 +457,23 @@ def run_vision_intake(
 
     loader = image_loader or image_file_to_data_url
     data_urls = [loader(p) for p in images]
+    if show_payload:
+        # 仅展示将发送的元信息，不含 data URL 原文
+        print(json.dumps({
+            "provider": "deepseek",
+            "kind": kind,
+            "image_count": len(images),
+            "image_hashes": [image_content_hash(p) for p in images],
+        }, ensure_ascii=False, indent=2))
     c = client or Client(mode=m)
+    # 旧 kind 白名单裁剪仍用 sleep/screen；新 kind 映射到最近旧键做 extract
+    extract_kind = {
+        "mi-sleep": "sleep",
+        "screen-day": "screen",
+        "screen-apps": "screen",
+    }.get(kind, kind)
     try:
-        extracted = extract_fields_from_images(data_urls, images, client=c, kind=kind)
+        extracted = extract_fields_from_images(data_urls, images, client=c, kind=extract_kind)
     except (DeepSeekCredError, DeepSeekModeError, DeepSeekError) as e:
         _log_vision_run(**log_kw, ok=False, error_kind=type(e).__name__, error_summary=str(e)[:200])
         raise
@@ -331,6 +484,22 @@ def run_vision_intake(
     clean = {k: v for k, v in extracted["fields"].items() if k != "_unknown"}
     if "体脂率" in clean and clean["体脂率"] in (None, ""):
         del clean["体脂率"]
+
+    # 校验闸门：用 preview 对结构化结果再验一次
+    preview_kind = infer_preview_kind(kind, clean)
+    preview = build_preview(
+        StubLLMProvider(structured=clean),
+        [],
+        day=day,
+        kind=preview_kind,
+        structured=clean,
+    )
+    if write and require_validation and not preview.get("can_confirm", False):
+        raise ValueError(
+            f"校验为 {preview.get('level')}，拒绝写入（reject 闸门）: "
+            + "; ".join(f["message"] for f in preview.get("findings") or [])
+        )
+
     path = md_path or review_md_path(day)
     try:
         wd = "星期" + WEEKDAY_CN[datetime.date.fromisoformat(day).weekday()]
@@ -338,13 +507,15 @@ def run_vision_intake(
         wd = ""
     classification = extracted["classification"]
     conflicts, failed_images = extracted["conflicts"], extracted["failed_images"]
-    result: dict[str, Any] = {
+    result = {
         "day": day, "weekday": wd, "mode": m, "kind": kind,
         "images": list(images), "image": images[0], "md_path": path,
         "fields": clean, "classification": classification, "raw_text": extracted["raw_text"],
         "conflicts": conflicts, "failed_images": failed_images,
         "ok_images": extracted.get("ok_images") or [], "merge_strategy": extracted.get("merge_strategy"),
         "written": False, "changed": False, "before_block": "", "after_block": "", "diff_lines": [],
+        "preview": preview, "skipped_duplicates": skipped_dupes,
+        "validation_level": preview.get("level"),
     }
     _preview_md_diff(path, clean, result)
 
@@ -362,6 +533,7 @@ def run_vision_intake(
         filled_fields=classification["filled"], missing_fields=classification["missing"][:20],
         optional_missing=classification.get("optional_missing", [])[:10],
         conflict_count=len(conflicts), failed_image_count=len(failed_images),
+        provider="deepseek", model=getattr(c, "model", ""),
     )
     return result
 
@@ -377,8 +549,9 @@ def _take_arg(argv: list[str], i: int, flag: str, err: str) -> tuple[str, int]:
 def _parse(argv: list[str]) -> dict[str, Any]:
     images: list[str] = []
     day: str | None = None
-    write = dry_run = to_stdout = show_diff = False
+    write = dry_run = to_stdout = show_diff = show_payload = False
     md_path: str | None = None
+    from_json: str | None = None
     kind = "auto"
     i = 0
     while i < len(argv):
@@ -390,9 +563,14 @@ def _parse(argv: list[str]) -> dict[str, Any]:
         elif flag == "--date":
             day, i = _take_arg(argv, i, "--date", "--date 需要跟日期")
         elif flag == "--kind":
-            kind, i = _take_arg(argv, i, "--kind", "--kind 需要跟 auto|diet|sleep|screen")
+            kind, i = _take_arg(
+                argv, i, "--kind",
+                "--kind 需要跟 auto|diet|sleep|screen|mi-sleep|screen-day|screen-apps",
+            )
         elif flag == "--md":
             md_path, i = _take_arg(argv, i, "--md", "--md 需要跟路径")
+        elif flag == "--from-json":
+            from_json, i = _take_arg(argv, i, "--from-json", "--from-json 需要跟路径")
         elif a == "--write":
             write = True
         elif a == "--dry-run":
@@ -401,30 +579,39 @@ def _parse(argv: list[str]) -> dict[str, Any]:
             show_diff = True
         elif a == "--stdout":
             to_stdout = True
-        elif a.startswith("-"):
-            raise ValueError(f"未知参数: {a}")
-        elif day is None and len(a) == 10 and a[4] == "-" and a[7] == "-":
-            try:
-                datetime.date.fromisoformat(a)
-                day = a
-            except ValueError:
-                images.append(a)
+        elif a == "--show-payload":
+            show_payload = True
+        elif a in ("-h", "--help"):
+            raise SystemExit(USAGE)
         else:
-            images.append(a)
+            raise ValueError(f"未知参数: {a}\n{USAGE}")
         i += 1
-    if not images:
-        raise ValueError("必须提供至少一张 --image PATH")
-    if not day:
-        raise ValueError("必须提供 --date YYYY-MM-DD")
+    if day is None:
+        raise ValueError(f"必须提供 --date\n{USAGE}")
+    if not images and not from_json:
+        raise ValueError(f"必须提供 --image 或 --from-json\n{USAGE}")
+    if write and dry_run:
+        raise ValueError("--write 与 --dry-run 互斥")
     try:
         datetime.date.fromisoformat(day)
-    except ValueError:
-        raise ValueError(f"日期格式应为 YYYY-MM-DD，收到: {day}") from None
-    write, dry_run = (False, True) if dry_run else (write, not write)
+    except ValueError as e:
+        raise ValueError(f"日期格式应为 YYYY-MM-DD，收到: {day}") from e
+    # 默认 dry-run（与历史行为一致）：未显式 --write 时 dry_run=True
+    if dry_run or not write:
+        write_flag, dry_flag = False, True
+    else:
+        write_flag, dry_flag = True, False
     return {
-        "images": images, "day": day, "write": write, "dry_run": dry_run,
-        "diff": show_diff or dry_run or write, "stdout": to_stdout or dry_run,
-        "md_path": md_path, "kind": normalize_vision_kind(kind),
+        "images": images,
+        "day": day,
+        "write": write_flag,
+        "dry_run": dry_flag,
+        "stdout": to_stdout or dry_flag,
+        "diff": show_diff or dry_flag or write_flag,
+        "md_path": md_path,
+        "kind": normalize_vision_kind(kind),
+        "from_json": from_json,
+        "show_payload": show_payload,
     }
 
 
@@ -472,7 +659,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"用法: python -m review_tool {USAGE}")
         print("DeepSeek Vision：截图（可多张）→ 契约字段合并 → 写当日 md 数据块；默认 dry-run。")
         print("多图：后图非空覆盖先图；冲突记入结果 conflicts；部分失败可合并成功图。")
-        print("--kind auto|diet|sleep|screen：分模板读图，减少串字段（默认 auto）。")
+        print("--kind auto|diet|sleep|screen|mi-sleep|screen-day|screen-apps：分模板读图（默认 auto）。")
+        print("--from-json PATH：宿主结构化 JSON 走同一校验；--write 前 reject 闸门拒绝入库。")
         print("体脂率可选：无读数勿编造。仅 mode=deepseek；workbuddy 走宿主读图。⛔ 不直写库。")
         print("--write 前默认展示数据块 diff；可显式 --diff。")
         return 0
@@ -486,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
         result = run_vision_intake(
             opts["images"], opts["day"], md_path=opts["md_path"],
             write=opts["write"], kind=opts["kind"],
+            from_json=opts.get("from_json"),
+            show_payload=bool(opts.get("show_payload")),
         )
     except (DeepSeekModeError, DeepSeekCredError) as e:
         print(str(e), file=sys.stderr)

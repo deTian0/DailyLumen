@@ -75,11 +75,10 @@ class TestKindAllowlistCompat(unittest.TestCase):
     """旧 CLI kind 白名单键与字段不得被本轮模板声明破坏。"""
 
     def test_legacy_vision_kinds_unchanged(self):
-        self.assertEqual(VISION_KINDS, ("auto", "diet", "sleep", "screen"))
-        self.assertEqual(
-            set(KIND_FIELD_ALLOWLIST),
-            {"auto", "diet", "sleep", "screen"},
-        )
+        # 旧四键必须仍在；本轮可追加 mi-sleep / screen-day / screen-apps
+        for k in ("auto", "diet", "sleep", "screen"):
+            self.assertIn(k, VISION_KINDS)
+            self.assertIn(k, KIND_FIELD_ALLOWLIST)
 
     def test_legacy_allowlist_field_tuples(self):
         self.assertEqual(KIND_FIELD_ALLOWLIST["auto"], lc.CONTRACT_DATA_FIELDS)

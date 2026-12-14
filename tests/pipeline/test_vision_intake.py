@@ -86,6 +86,33 @@ def _vision_client_sequence(contents: list[str]) -> ds.Client:
     return ds.Client("sk-fake", mode="deepseek", urlopen=urlopen)
 
 
+class TestInferPreviewKind(unittest.TestCase):
+    def test_mixed_diet_sleep_prefers_diet(self):
+        # legacy auto 多图：饮食 + 睡眠时长（无 bedtime）→ diet，避免 mi-sleep reject
+        self.assertEqual(
+            vi.infer_preview_kind("auto", {
+                "饮食热量_kcal": 2000,
+                "睡眠时长_h": 7.5,
+            }),
+            "diet",
+        )
+
+    def test_complete_sleep_picks_mi_sleep(self):
+        self.assertEqual(
+            vi.infer_preview_kind("auto", {
+                "睡眠时长_h": 6.5,
+                "入睡时间": "23:00",
+            }),
+            "mi-sleep",
+        )
+
+    def test_explicit_kind_unchanged(self):
+        self.assertEqual(
+            vi.infer_preview_kind("mi-sleep", {"饮食热量_kcal": 1}),
+            "mi-sleep",
+        )
+
+
 class TestMergeContractFields(unittest.TestCase):
     def test_merge_updates_and_appends(self):
         out = lc.merge_data_block_fields(
@@ -188,9 +215,11 @@ class TestVisionIntakeWrite(unittest.TestCase):
             img2 = os.path.join(tmp, "b.png")
             md = os.path.join(tmp, "2099-01-06.md")
             log = os.path.join(tmp, "llm_last_run.json")
-            for p in (img1, img2):
-                with open(p, "wb") as f:
-                    f.write(_MIN_PNG)
+            with open(img1, "wb") as f:
+                f.write(_MIN_PNG)
+            # Distinct bytes so content-hash dedupe keeps both images.
+            with open(img2, "wb") as f:
+                f.write(_MIN_PNG + b"\x00")
             with open(md, "w", encoding="utf-8", newline="\n") as f:
                 f.write(SAMPLE_MD)
             result = vi.run_vision_intake(
@@ -225,9 +254,10 @@ class TestVisionIntakeWrite(unittest.TestCase):
             img1 = os.path.join(tmp, "ok.png")
             img2 = os.path.join(tmp, "bad.png")
             md = os.path.join(tmp, "2099-01-06.md")
-            for p in (img1, img2):
-                with open(p, "wb") as f:
-                    f.write(_MIN_PNG)
+            with open(img1, "wb") as f:
+                f.write(_MIN_PNG)
+            with open(img2, "wb") as f:
+                f.write(_MIN_PNG + b"\x01")
             with open(md, "w", encoding="utf-8", newline="\n") as f:
                 f.write(SAMPLE_MD)
             # Client retries on 502 — use non-retryable then exhaust, or patch max retries
