@@ -37,5 +37,49 @@ class TestStubProvider(unittest.TestCase):
         self.assertEqual(stub.calls, ["extract_from_images"])
 
 
+class TestOpenAICompatibleProvider(unittest.TestCase):
+    def test_complete_via_fake_urlopen(self):
+        import io
+        import json
+
+        from review_tool.integrations.llm.openai_compatible import (
+            OpenAICompatibleProvider,
+            deepseek_preset,
+        )
+
+        class _Resp:
+            def __init__(self, payload):
+                self._buf = io.BytesIO(json.dumps(payload).encode("utf-8"))
+
+            def read(self):
+                return self._buf.read()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+        provider = OpenAICompatibleProvider(
+            base_url="http://example.test/v1",
+            model="m1",
+            api_key="k",
+            urlopen=lambda _req, timeout=5: _Resp({
+                "choices": [{"message": {"content": "ok"}}],
+                "model": "m1",
+                "usage": {"prompt_tokens": 1, "completion_tokens": 2},
+            }),
+            use_breaker=False,
+            max_retries=0,
+        )
+        resp = provider.complete(LLMRequest(messages=({"role": "user", "content": "hi"},)))
+        self.assertEqual(resp.text, "ok")
+        self.assertEqual(resp.usage.get("completion_tokens"), 2)
+        ds = deepseek_preset(api_key="x", urlopen=lambda *_a, **_k: _Resp({
+            "choices": [{"message": {"content": "ds"}}],
+        }))
+        self.assertEqual(ds.name, "deepseek")
+
+
 if __name__ == "__main__":
     unittest.main()

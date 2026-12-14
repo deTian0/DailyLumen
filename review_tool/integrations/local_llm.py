@@ -1,22 +1,21 @@
-"""C7: 本地 OpenAI 兼容 LLM 客户端（Ollama / LM Studio 等，纯标准库实现）。
+"""C7: 本地 OpenAI 兼容 LLM 客户端（Ollama / LM Studio 等）。
 
-- 与 DeepSeek 共享统一的 ``chat(...) -> str`` 文本接口；
-- 隐私开关：标记为敏感的字段（默认含体重/腰围/复盘正文/心情/精力等）只允许走本地模型，禁止发送给远端 API；
-- 本地服务不可用时优雅降级（返回 ``None`` 或交由调用方走无 LLM 路径），绝不阻塞主流程。
+兼容薄封装：HTTP 走 ``integrations.llm.openai_compatible``；
+保留隐私闸门与 ``chat_with_fallback`` 降级语义，不改变既有 CLI/调用方行为。
 """
 from __future__ import annotations
 
-import json
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from ._http import urlopen_with_retry
+from .llm.base import LLMRequest
+from .llm.openai_compatible import OpenAICompatibleError, OpenAICompatibleProvider
 
 DEFAULT_LOCAL_LLM_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_LOCAL_LLM_MODEL = "qwen2.5:7b"
-DEFAULT_SENSITIVE_FIELDS = frozenset({"summary", "mood", "energy", "weight_kg", "waist_cm", "body_fat_pct"})
+DEFAULT_SENSITIVE_FIELDS = frozenset({
+    "summary", "mood", "energy", "weight_kg", "waist_cm", "body_fat_pct",
+})
 
 
 class LocalLlmUnavailableError(RuntimeError):
@@ -64,6 +63,16 @@ class LocalOpenAIClient:
         self.api_key = api_key
         self.timeout_s = timeout_s
         self._urlopen = urlopen
+        self._provider = OpenAICompatibleProvider(
+            base_url=self.base_url,
+            model=self.model,
+            api_key=self.api_key,
+            timeout_s=self.timeout_s,
+            provider_name="local",
+            urlopen=urlopen,
+            max_retries=1,
+            use_breaker=False,
+        )
 
     def chat(
         self,
@@ -72,33 +81,20 @@ class LocalOpenAIClient:
         temperature: float = 0.2,
         max_tokens: int = 1024,
     ) -> str:
-        url = f"{self.base_url}/chat/completions"
-        body = json.dumps({
-            "model": self.model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
-            method="POST",
-        )
         try:
-            raw = urlopen_with_retry(
-                req,
-                timeout=self.timeout_s,
-                urlopen=self._urlopen,
-                max_retries=1,
+            resp = self._provider.complete(
+                LLMRequest(
+                    messages=tuple(messages),
+                    model=self.model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
             )
-            data = json.loads(raw.decode("utf-8"))
-            return str(data["choices"][0]["message"]["content"])
-        except (urllib.error.URLError, urllib.error.HTTPError, KeyError, IndexError, ValueError, TimeoutError) as e:
-            raise LocalLlmUnavailableError(f"本地模型调用失败（已可降级跳过）: {e}") from e
+            return resp.text
+        except OpenAICompatibleError as e:
+            raise LocalLlmUnavailableError(
+                f"本地模型调用失败（已可降级跳过）: {e}"
+            ) from e
 
 
 def chat_with_fallback(
