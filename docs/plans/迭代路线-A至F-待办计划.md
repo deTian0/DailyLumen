@@ -33,11 +33,11 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
   - [x] A6.1 `reports/analyze.py`(尤其 `render_week_md`)按 section 拆分 (`a95d243`)
   - [x] A6.2 `config.py` 按领域拆分子模块 (`b6226db`)
   - [x] A6.3 `pipeline/keepstrong.py`(`_parse`、`main`) (`f4badf6`)
-  - [x] A6.4 `pipeline/vision_intake.py`(`run_vision_intake`)、`reports/monthly.py`(`build_month_deep`)
+  - [x] A6.4 `pipeline/vision_intake.py`(`run_vision_intake`)、`reports/monthly.py`(`build_month_deep`) (`2d6f592`)
   - 目标:函数 ≤80 行,文件 ≤800 行。
 
 ## 阶段 B:数据可靠性
-- [ ] B1 自动备份与恢复:
+- [x] B1 自动备份与恢复:
   - 每次写库前(CLI 与 API 写路径统一在 `storage/db.py` 的写入入口)做 SQLite `backup` 快照到 `local/backups/`,文件名含时间戳与触发来源;
   - 保留策略可配置(默认最近 14 份 + 每周 1 份),自动清理;
   - 新增 CLI:`backup`(手动)、`restore <file>`(恢复前先再备份当前库,并要求确认标志);

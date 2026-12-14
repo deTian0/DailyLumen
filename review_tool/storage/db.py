@@ -16,7 +16,7 @@ import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
 
-from ..config import DB_PATH, SCHEMA_PATH
+from ..config import BACKUP_DIR, BACKUP_KEEP_RECENT, BACKUP_KEEP_WEEKLY, DB_PATH, SCHEMA_PATH
 from ..core.tracks import normalize_legacy_item
 from .schema_defs import (
     _ADD_COLUMNS,
@@ -397,8 +397,18 @@ def get_conn(db_path: str | None = None) -> sqlite3.Connection:
 
 
 @contextlib.contextmanager
-def open_db(db_path: str | None = None, *, init: bool = False) -> Iterator[sqlite3.Connection]:
-    """统一 SQLite 上下文管理器：确保 WAL/busy_timeout/foreign_keys 与退出关闭。"""
+def open_db(
+    db_path: str | None = None,
+    *,
+    init: bool = False,
+    backup_source: str | None = None,
+) -> Iterator[sqlite3.Connection]:
+    """统一 SQLite 上下文管理器：确保 WAL/busy_timeout/foreign_keys 与退出关闭。
+
+    传 ``backup_source`` 时在写库前自动做一次 SQLite 在线备份快照（B1）。
+    """
+    if backup_source:
+        snapshot_database(db_path, source=backup_source)
     conn = init_db(db_path) if init else get_conn(db_path)
     try:
         yield conn
@@ -1204,3 +1214,164 @@ def backup_database(src_path: str, dst_path: str) -> None:
             dst.close()
     finally:
         src.close()
+
+
+_BACKUP_NAME_RE = re.compile(r"^reviews-(\d{8}-\d{6})(?:-\d+)?-([A-Za-z0-9_-]+)\.db$")
+
+
+def _sanitize_source(source: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "-", (source or "write").strip()).strip("-")
+    return cleaned[:32] or "write"
+
+
+def _backup_timestamp(name: str, full_path: str) -> datetime:
+    m = _BACKUP_NAME_RE.match(name)
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y%m%d-%H%M%S")
+        except ValueError:
+            pass
+    import os
+
+    return datetime.fromtimestamp(os.path.getmtime(full_path))
+
+
+def list_backups(backup_dir: str | None = None) -> list[dict[str, object]]:
+    """列出备份目录下所有 ``.db`` 快照（按时间降序）。"""
+    import os
+
+    d = backup_dir or BACKUP_DIR
+    if not os.path.isdir(d):
+        return []
+    entries: list[tuple[datetime, str, str, int]] = []
+    for name in os.listdir(d):
+        if not name.endswith(".db"):
+            continue
+        full = os.path.join(d, name)
+        if not os.path.isfile(full):
+            continue
+        ts = _backup_timestamp(name, full)
+        entries.append((ts, name, full, os.path.getsize(full)))
+    entries.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [
+        {
+            "name": name,
+            "path": full,
+            "size": size,
+            "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        for ts, name, full, size in entries
+    ]
+
+
+def prune_backups(
+    backup_dir: str | None = None,
+    *,
+    keep_recent: int = BACKUP_KEEP_RECENT,
+    keep_weekly: bool = BACKUP_KEEP_WEEKLY,
+) -> list[str]:
+    """按保留策略清理旧备份（默认保留最近 14 份 + 更早的每周 1 份）。返回已删除路径列表。"""
+    import os
+
+    d = backup_dir or BACKUP_DIR
+    if not os.path.isdir(d) or keep_recent < 0:
+        return []
+    items = list_backups(d)
+    if len(items) <= keep_recent:
+        return []
+
+    kept_weeks: set[tuple[int, int]] = set()
+    removed: list[str] = []
+    for idx, it in enumerate(items):
+        if idx < keep_recent:
+            continue
+        full = str(it["path"])
+        name = str(it["name"])
+        if keep_weekly:
+            ts = _backup_timestamp(name, full)
+            iso = ts.isocalendar()
+            wk_key = (iso[0], iso[1])
+            if wk_key not in kept_weeks:
+                kept_weeks.add(wk_key)
+                continue
+        try:
+            os.remove(full)
+            removed.append(full)
+        except OSError:
+            pass
+    return removed
+
+
+def snapshot_database(
+    db_path: str | None = None,
+    *,
+    source: str = "write",
+    backup_dir: str | None = None,
+    keep_recent: int = BACKUP_KEEP_RECENT,
+    keep_weekly: bool = BACKUP_KEEP_WEEKLY,
+) -> str | None:
+    """在写库前做 SQLite 在线备份快照到 ``local/backups/`` 并执行保留清理。
+
+    对 ``:memory:`` 或尚未建好的空库静默返回 ``None``。
+    """
+    import os
+
+    src = db_path or DB_PATH
+    if not src or src == ":memory:" or not os.path.isfile(src) or os.path.getsize(src) == 0:
+        return None
+    d = backup_dir or BACKUP_DIR
+    os.makedirs(d, exist_ok=True)
+    tag = _sanitize_source(source)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    dst = os.path.join(d, f"reviews-{stamp}-{tag}.db")
+    backup_database(src, dst)
+    if not os.path.isfile(dst) or os.path.getsize(dst) == 0:
+        raise OSError(f"数据库备份校验失败: {dst}")
+    prune_backups(d, keep_recent=keep_recent, keep_weekly=keep_weekly)
+    return dst
+
+
+def verify_integrity(db_path: str) -> tuple[bool, str]:
+    """对 SQLite 文件执行 ``PRAGMA integrity_check``，返回 ``(ok, detail)``。"""
+    import os
+
+    if not os.path.isfile(db_path) or os.path.getsize(db_path) == 0:
+        return False, "文件不存在或为空"
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute("PRAGMA integrity_check").fetchall()
+        msgs = [str(r[0]) for r in rows]
+        ok = len(msgs) == 1 and msgs[0].lower() == "ok"
+        return ok, "; ".join(msgs)
+    except sqlite3.DatabaseError as e:
+        return False, str(e)
+    finally:
+        conn.close()
+
+
+def restore_database(
+    backup_path: str,
+    target_db_path: str | None = None,
+    *,
+    backup_dir: str | None = None,
+) -> dict[str, object]:
+    """从备份恢复数据库：先校验备份、再备份当前库、再在线恢复并回读校验。"""
+    import os
+
+    src = os.path.abspath(backup_path)
+    ok, detail = verify_integrity(src)
+    if not ok:
+        raise ValueError(f"备份文件完整性校验失败: {detail}")
+    target = os.path.abspath(target_db_path or DB_PATH)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    pre_backup = snapshot_database(target, source="pre-restore", backup_dir=backup_dir)
+    backup_database(src, target)
+    ok_after, detail_after = verify_integrity(target)
+    if not ok_after:
+        raise OSError(f"恢复后目标库校验失败: {detail_after}")
+    return {
+        "restored_from": src,
+        "target": target,
+        "pre_restore_backup": pre_backup,
+        "integrity": detail_after,
+    }

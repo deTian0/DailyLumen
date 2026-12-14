@@ -47,7 +47,7 @@ from ..storage.db import (
     count,
     count_nutrition_days,
     count_promise_days,
-    init_db,
+    open_db,
     prune_personal_tracks,
     rebuild_review_queue,
     replace_nutrition_items,
@@ -323,8 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  [提示] 镜像目录不存在: {input_dir}（先跑 `mirror --apply`）")
     args = [a for a in argv if not a.startswith("--")]
 
-    conn = init_db()
-    try:
+    with open_db(init=True, backup_source="ingest") as conn:
         before = count(conn)
         before_tracks = conn.execute("SELECT COUNT(*) FROM personal_tracks").fetchone()[0]
 
@@ -369,8 +368,6 @@ def main(argv: list[str] | None = None) -> int:
         if pdays:
             ptotal = conn.execute("SELECT COUNT(*) FROM promises").fetchone()[0]
             print(f"承诺: {pdays} 天 {ptotal} 条（不参与四维评分）")
-    finally:
-        conn.close()
     return 0
 
 

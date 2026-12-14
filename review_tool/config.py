@@ -168,6 +168,11 @@ HISTORY_SRC_DIR = SETTINGS.history_src_dir
 # 导出目录（个人数据；默认 local/exports/）
 EXPORT_DIR = os.path.join(LOCAL_DIR, "exports")
 
+# 数据库自动备份目录与保留策略（B1；local/** 已由 .gitignore 忽略）
+BACKUP_DIR = os.path.join(LOCAL_DIR, "backups")
+BACKUP_KEEP_RECENT = 14
+BACKUP_KEEP_WEEKLY = True
+
 # 本地镜像目标目录（v1.105.0）——「local/ 下 git 未追踪文件」的镜像落点。
 # 默认 D:\Obsidian_data\每日复盘记录，可用 DAILYLUMEN_LOCAL_MIRROR_DIR 覆盖。
 # 写方向：mirror 子命令 local/ → 此目录；读方向：ingest --mirror 从此目录读复盘。

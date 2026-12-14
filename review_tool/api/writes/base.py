@@ -139,30 +139,18 @@ def today() -> str:
 
 def backup_db(db_path: str, backup_dir: str | None) -> str:
     from ...config import LOCAL_DIR
-    from ...storage.db import backup_database
+    from ...storage.db import snapshot_database
 
     d = backup_dir or os.path.join(LOCAL_DIR, "backups", "web")
-    os.makedirs(d, exist_ok=True)
-    base = os.path.basename(db_path)
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    dst = os.path.join(d, f"{stamp}-{base}")
     try:
-        backup_database(db_path, dst)
+        dst = snapshot_database(
+            db_path, source="web", backup_dir=d,
+            keep_recent=MAX_WEB_BACKUPS, keep_weekly=True,
+        )
     except Exception as e:
         raise QueryError(500, "backup_failed", "数据库备份失败，已中止写入") from e
-    if not os.path.isfile(dst) or os.path.getsize(dst) == 0:
+    if not dst:
         raise QueryError(500, "backup_failed", "数据库备份校验失败，已中止写入")
-    # 轮转清理旧备份，防止 local/backups/web 无限膨胀
-    suffix = f"-{base}"
-    existing = sorted(
-        f for f in os.listdir(d)
-        if f.endswith(suffix) and os.path.isfile(os.path.join(d, f))
-    )
-    for old in existing[:-MAX_WEB_BACKUPS]:
-        try:
-            os.remove(os.path.join(d, old))
-        except OSError:
-            pass
     return dst
 
 

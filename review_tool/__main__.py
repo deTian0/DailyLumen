@@ -221,6 +221,12 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         _lazy(".reports.correlate"), "correlate [--json] [--min-samples N] [--month YYYYMM]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
+    "backup": (
+        _lazy(".pipeline.backup_cli", "main_backup"),
+        "backup [--db PATH] [--out DIR] [--source LABEL] [--keep-recent N] [--list]"),
+    "restore": (
+        _lazy(".pipeline.backup_cli", "main_restore"),
+        "restore <backup.db> [--db PATH] [--backup-dir DIR] --yes"),
     "version": (_version, "version"),
 }
 
@@ -265,8 +271,8 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "nutrition", "promises", "tutor", "fuse", "stats", "chart", "correlate",
     )),
     ("维护与服务", (
-        "serve", "sync-docs", "recompute-scores", "export", "import-history",
-        "version",
+        "serve", "backup", "restore", "sync-docs", "recompute-scores", "export",
+        "import-history", "version",
     )),
 )
 
