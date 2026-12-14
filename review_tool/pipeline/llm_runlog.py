@@ -14,10 +14,10 @@ from typing import Any
 from ..config import LOCAL_DIR
 
 DEFAULT_LLM_LAST_RUN_NAME = "llm_last_run.json"
-# 正文类字段一律不落；匹配到即丢弃
+# 正文类字段一律不落；匹配到即丢弃（prompt_version 仅含短版本号，显式放行）
 _FORBIDDEN_KEY_RE = re.compile(
     r"(api[_-]?key|authorization|bearer|sk-|password|secret|token|"
-    r"raw_text|section|prompt|content|body|message|data_url|base64)",
+    r"raw_text|section|prompt(?!_version)|content|body|message|data_url|base64)",
     re.I,
 )
 _ALLOWED_TOP = frozenset({
@@ -26,6 +26,8 @@ _ALLOWED_TOP = frozenset({
     "ok",
     "day",
     "ts",
+    "prompt_version",
+    "schema_version",
     "error_kind",
     "error_summary",
     "missing_fields",

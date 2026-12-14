@@ -1,0 +1,15 @@
+{
+  "name": "vision_diet_v1",
+  "task": "vision_diet",
+  "schema_version": "1.2",
+  "recorded_response": "```json\n{\n  \"diet_kcal\": 1620,\n  \"carbs_g\": 195,\n  \"fat_g\": 48,\n  \"protein_g\": 92,\n  \"meals_count\": 3,\n  \"breakfast_on_time\": true,\n  \"体脂率\": \"\"\n}\n```",
+  "expected_fields": {
+    "饮食热量_kcal": 1620,
+    "碳水_g": 195,
+    "脂肪_g": 48,
+    "蛋白质_g": 92,
+    "三餐情况": 3,
+    "早餐按时": true
+  },
+  "expected_optional_missing_contains": ["体脂率"]
+}

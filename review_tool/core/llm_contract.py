@@ -13,6 +13,25 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+# C6：提示词与输出 schema 版本号（每次改提示词或字段口径须递增并过 tests/fixtures/llm/ 回归）
+CONTRACT_SCHEMA_VERSION = "1.2"
+PROMPT_VERSIONS: dict[str, str] = {
+    "vision_auto": "v1.2",
+    "vision_diet": "v1.1",
+    "vision_sleep": "v1.2",
+    "vision_screen": "v1.0",
+    "daily_review": "v1.1",
+    "report_polish": "v1.0",
+}
+
+
+def contract_meta(task: str) -> dict[str, str]:
+    """返回指定 LLM 任务的提示词版本与输出 schema 版本，供 llm_runlog 记录。"""
+    return {
+        "prompt_version": PROMPT_VERSIONS.get(task, "v1.0"),
+        "schema_version": CONTRACT_SCHEMA_VERSION,
+    }
+
 # 通道 A：素材 → md 数据块（读图优先关注）
 DIET_FIELDS = (
     "饮食热量_kcal",

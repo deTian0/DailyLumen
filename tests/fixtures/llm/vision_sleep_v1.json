@@ -1,0 +1,16 @@
+{
+  "name": "vision_sleep_v1",
+  "task": "vision_sleep",
+  "schema_version": "1.2",
+  "recorded_response": "```json\n{\n  \"睡眠时长_h\": 7.6,\n  \"睡眠质量\": 88,\n  \"入睡时间\": \"23:15\",\n  \"起床时间\": \"06:51\",\n  \"午睡_min\": 25,\n  \"深睡比例\": 24,\n  \"清醒次数\": 1\n}\n```",
+  "expected_fields": {
+    "睡眠时长_h": 7.6,
+    "睡眠质量": 88,
+    "入睡时间": "23:15",
+    "起床时间": "06:51",
+    "午睡_min": 25,
+    "深睡比例": 24,
+    "清醒次数": 1
+  },
+  "expected_optional_missing_contains": ["体脂率"]
+}

@@ -327,13 +327,19 @@ def _preview_md_diff(path: str, clean: dict[str, Any], result: dict[str, Any]) -
 
 def _log_vision_run(
     *, skip: bool, log_path: str | None, mode: str, day: str,
-    image_count: int, ok: bool, **extra: Any,
+    image_count: int, ok: bool, kind: str = "auto", **extra: Any,
 ) -> None:
     if skip:
         return
+    from ..core.llm_contract import contract_meta
+
+    meta = contract_meta(f"vision_{kind}")
     try:
         write_llm_last_run(
-            {"command": "llm-vision", "mode": mode, "ok": ok, "day": day, "image_count": image_count, **extra},
+            {
+                "command": "llm-vision", "mode": mode, "ok": ok, "day": day,
+                "image_count": image_count, **meta, **extra,
+            },
             path=log_path,
         )
     except OSError:
