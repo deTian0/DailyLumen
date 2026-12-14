@@ -48,7 +48,7 @@ ignore = ["E501", "B008"]
 
 [tool.mypy]
 python_version = "3.10"
-files = ["review_tool/core", "review_tool/storage", "review_tool/config.py"]
+files = ["review_tool/core", "review_tool/storage", "review_tool/config.py", "review_tool/config_catalogs.py"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 check_untyped_defs = false

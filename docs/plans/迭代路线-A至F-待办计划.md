@@ -30,8 +30,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
 - [x] A4 测试质量抽查:对 `reports/` 与 `pipeline/` 中覆盖率 <70% 的模块列清单,补针对性断言(重点是边界、空数据、跨年周);用 `mutmut` 或手工变异抽样 3 个核心函数(评分、streak、promises),验证测试能抓到变异,输出报告到 `docs/plans/`。(`adfec3e`)
 - [x] A5 覆盖率门槛上调到 82%(先补测试,再改 CI 的 `--fail-under`);此后每个阶段结束若覆盖率升高则同步上调。(`a43d31e`)
 - [ ] A6 拆分大文件(行为不变,靠现有测试守护,保持对外导入路径兼容):
-  - [x] A6.1 `reports/analyze.py`(尤其 `render_week_md`)按 section 拆分
-  - [ ] A6.2 `config.py` 按领域拆分子模块
+  - [x] A6.1 `reports/analyze.py`(尤其 `render_week_md`)按 section 拆分 (`a95d243`)
+  - [x] A6.2 `config.py` 按领域拆分子模块
   - [ ] A6.3 `pipeline/keepstrong.py`(`_parse`、`main`)
   - [ ] A6.4 `pipeline/vision_intake.py`(`run_vision_intake`)、`reports/monthly.py`(`build_month_deep`)
   - 目标:函数 ≤80 行,文件 ≤800 行。
