@@ -127,6 +127,20 @@ jobs:
       - name: mypy check
         run: mypy
 
+  secrets:
+    name: 密钥与历史审计 (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 只读历史敏感路径检查
+        run: python3 scripts/audit_git_history.py --max-commits 200
+
   web:
     name: 前端测试与构建 (Node 22)
     runs-on: ubuntu-latest
