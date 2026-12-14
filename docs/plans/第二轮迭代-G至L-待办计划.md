@@ -400,7 +400,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P2.1 `integrations/llm/base.py` + `stub.py`**。协议与数据类、桩 provider;测试:桩可注入。前置:P0.6。 (`a336fce`)
 - [x] **P2.2 `integrations/llm/openai_compatible.py`**。收敛现有 `local_llm.py` 与 DeepSeek 客户端的共性(HTTP、重试、熔断沿用 E2);DeepSeek 作为预设;**不改变现有 CLI 行为**(回归测试 `test_deepseek*`、`test_local_llm*` 必须仍通过)。前置:P2.1。 (`2e9ce8e`)
 - [x] **P2.3 `integrations/llm/workbuddy.py` + `factory.py`**。workbuddy 通道仅接收宿主提交的结构化 JSON(不联网);factory 根据 `LLM_PROVIDER` 构造,串入脱敏与 payload 预览钩子;测试:provider 切换、预览拒绝时不发送、runlog 不含原文。前置:P2.2、P0.6。 (`4e3c126`)
-- [ ] **P2.4 `pipeline/llm_runlog.py` 改造**:记录 provider/模型/契约版本。前置:P2.3。
+- [x] **P2.4 `pipeline/llm_runlog.py` 改造**:记录 provider/模型/契约版本。前置:P2.3。 (`6ff100a`)
 
 ## B4. 截图通道(I1)
 - [ ] **P3.1 `pipeline/md_data_block.py`**。从 `vision_intake.py` 抽出"读/改/写 md 数据块 + 差异 + 备份 + 回读校验"为独立可测模块;`vision_intake` 行为不变(现有测试全绿)。前置:无。
