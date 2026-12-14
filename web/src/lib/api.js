@@ -144,6 +144,9 @@ export const api = {
   writePlanBody: (action, body, o) =>
     json(`/api/write/${action}/plan`, { ...o, method: 'POST', body }),
   writeConfirm: (token, o) => json('/api/write/confirm', { ...o, method: 'POST', body: { token } }),
+  // P3.5：intake preview_token 流（与 write/vision 双轨并存）
+  intakePreview: (body, o) => json('/api/intake/preview', { ...o, method: 'POST', body }),
+  intakeConfirm: (body, o) => json('/api/intake/confirm', { ...o, method: 'POST', body }),
   // W11：收件箱待处理截图清单（只读；写接口未挂载时 404）
   inbox: (o) => json('/api/write/inbox', o),
   // W12：收件箱缩略图（服务端只认收件箱顶层文件名，防穿越）；W14 起经 blob URL 带 key

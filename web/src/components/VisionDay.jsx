@@ -1,10 +1,10 @@
-// W11 / FR-I2：读图日流程 —— 选图（上传 / 收件箱）→ ① 预览字段（vision，不写盘）→ ② 写 md 数据块
-// → 串到下方 ingest 预览（先 md 后库）→ 可选：归档本次用到的收件箱图片。
-// 非 deepseek mode：整卡按钮禁用并提前说明原因（门禁在服务端同样生效）。
+// W11 / FR-I2 + P3.6：读图日流程
+// 上传区 + IntakePreviewTable + 冲突/校验徽标；确认仍走 write/vision 双轨（legacy token）。
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { AuthImage } from './Common'
+import { IntakePreviewTable } from './IntakePreviewTable'
 import { GateLine, WriteFlow, gateReason } from './WriteFlow'
 
 const MAX_IMAGES = 6
@@ -14,7 +14,10 @@ const KINDS = [
   { id: 'auto', label: '自动识别' },
   { id: 'diet', label: '饮食（薄荷）' },
   { id: 'sleep', label: '睡眠' },
+  { id: 'mi-sleep', label: '小米睡眠日' },
   { id: 'screen', label: '屏幕时间' },
+  { id: 'screen-day', label: '屏幕日汇总' },
+  { id: 'screen-apps', label: '应用列表' },
 ]
 
 function readAsDataUrl(file) {
@@ -26,8 +29,72 @@ function readAsDataUrl(file) {
   })
 }
 
+function VisionUploadZone({
+  kind, setKind, uploads, setUploads, picked, togglePick,
+  inbox, fileErr, disabled, addFiles, total,
+}) {
+  const [dragging, setDragging] = useState(false)
+  async function onFiles(e) {
+    await addFiles(e.target.files)
+    e.target.value = ''
+  }
+  return (
+    <fieldset
+      className="vision-pick"
+      disabled={disabled}
+      onDragOver={(e) => { if (!disabled) { e.preventDefault(); setDragging(true) } }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (!disabled) addFiles(e.dataTransfer?.files)
+      }}
+      style={dragging ? { outline: '2px dashed var(--accent-strong)', outlineOffset: 2 } : undefined}
+    >
+      <legend className="visually-hidden">选择截图</legend>
+      <div className="vision-row">
+        <label>
+          类型{' '}
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+        </label>
+        <label className="btn-ghost btn-sm file-btn">
+          ＋ 上传截图
+          <input type="file" accept={ACCEPT} multiple onChange={onFiles} className="visually-hidden" />
+        </label>
+        <span className="muted">已选 {total}/{MAX_IMAGES} 张 · 支持拖拽或 Ctrl+V 粘贴（≤ {MAX_MB} MB）</span>
+      </div>
+      {fileErr && <p className="hint hint-warn" role="alert">{fileErr}</p>}
+      {uploads.length > 0 && (
+        <ul className="chips" aria-label="已上传">
+          {uploads.map((u, i) => (
+            <li key={i}>
+              <img className="thumb" src={u.data} alt="" />
+              {u.name}
+              <button type="button" className="chip-x" aria-label={`移除 ${u.name}`}
+                onClick={() => setUploads((s) => s.filter((_, j) => j !== i))}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {inbox.data?.items?.length > 0 && (
+        <div className="inbox-pick">
+          <span className="muted">收件箱（local/每日复盘/收件箱/）：</span>
+          {inbox.data.items.map((it) => (
+            <label key={it.name} className="check">
+              <input type="checkbox" checked={picked.includes(it.name)} onChange={() => togglePick(it.name)} />
+              <AuthImage className="thumb" path={api.inboxImagePath(it.name)} />
+              {it.name} <span className="muted">· {Math.round(it.size / 1024)} KB · {it.mtime.slice(5)}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
 function VisionPreview(p) {
-  const fields = Object.entries(p.fields || {}).filter(([k]) => k !== '_unknown')
   return (
     <>
       <p className="muted">
@@ -39,21 +106,7 @@ function VisionPreview(p) {
           {p.failed_images.length} 张读图失败（已跳过）：{p.failed_images.map((x) => x.image).join('、')}
         </p>
       )}
-      {p.conflicts?.length > 0 && (
-        <div className="hint hint-warn">
-          <strong>字段冲突 {p.conflicts.length} 处（按后图覆盖）：</strong>
-          <ul>
-            {p.conflicts.map((c, i) => (
-              <li key={i}><code>{c.key}</code>：{String(c.was)} → <strong>{String(c.now)}</strong></li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {fields.length ? (
-        <dl className="kv">
-          {fields.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}
-        </dl>
-      ) : <p className="muted">没有读出任何字段。</p>}
+      <IntakePreviewTable preview={p} />
       {p.diff_lines?.length > 0 ? (
         <details open>
           <summary>md 数据块将变化 {p.diff_lines.length} 行</summary>
@@ -67,10 +120,10 @@ function VisionPreview(p) {
 
 export function VisionDay({ date, health, toast, ai, onWritten }) {
   const [kind, setKind] = useState('auto')
-  const [uploads, setUploads] = useState([]) // [{name, data}]
-  const [picked, setPicked] = useState([]) // 收件箱文件名
+  const [uploads, setUploads] = useState([])
+  const [picked, setPicked] = useState([])
   const [fileErr, setFileErr] = useState(null)
-  const [usedInbox, setUsedInbox] = useState([]) // 已写入 md 的收件箱图 → 可归档
+  const [usedInbox, setUsedInbox] = useState([])
   const inbox = useAsync((signal) => (health?.readonly === false ? api.inbox({ signal }) : Promise.resolve(null)),
     [health?.readonly])
   const gate = ai && !ai.allowed ? ai.reason : undefined
@@ -97,16 +150,9 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
     setUploads((u) => [...u, ...read])
   }, [total])
 
-  async function onFiles(e) {
-    await addFiles(e.target.files)
-    e.target.value = ''
-  }
-
   const togglePick = (n) => setPicked((s) => (s.includes(n) ? s.filter((x) => x !== n) : [...s, n]))
   const disabled = !!gate || health?.readonly !== false
-  const [dragging, setDragging] = useState(false)
 
-  // 支持 Ctrl+V 粘贴截图（日常投图免反复点文件框）
   useEffect(() => {
     if (disabled) return undefined
     const onPaste = (e) => {
@@ -124,72 +170,26 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
     return () => window.removeEventListener('paste', onPaste)
   }, [disabled, addFiles, toast])
 
-  // W12 门禁折叠：只读 / 非 deepseek 时整卡收成一行（不占大块禁用区）
   const hardGate = gateReason(health, gate)
   if (health && hardGate) return <GateLine title="读图日流程" reason={hardGate} />
 
   return (
     <>
-      <fieldset
-        className="vision-pick"
-        disabled={disabled}
-        onDragOver={(e) => { if (!disabled) { e.preventDefault(); setDragging(true) } }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragging(false)
-          if (!disabled) addFiles(e.dataTransfer?.files)
-        }}
-        style={dragging ? { outline: '2px dashed var(--accent-strong)', outlineOffset: 2 } : undefined}
-      >
-        <legend className="visually-hidden">选择截图</legend>
-        <div className="vision-row">
-          <label>
-            类型{' '}
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-            </select>
-          </label>
-          <label className="btn-ghost btn-sm file-btn">
-            ＋ 上传截图
-            <input type="file" accept={ACCEPT} multiple onChange={onFiles} className="visually-hidden" />
-          </label>
-          <span className="muted">已选 {total}/{MAX_IMAGES} 张 · 支持拖拽或 Ctrl+V 粘贴（≤ {MAX_MB} MB）</span>
-        </div>
-        {fileErr && <p className="hint hint-warn" role="alert">{fileErr}</p>}
-        {uploads.length > 0 && (
-          <ul className="chips" aria-label="已上传">
-            {uploads.map((u, i) => (
-              <li key={i}>
-                <img className="thumb" src={u.data} alt="" />
-                {u.name}
-                <button type="button" className="chip-x" aria-label={`移除 ${u.name}`}
-                  onClick={() => setUploads((s) => s.filter((_, j) => j !== i))}>×</button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {inbox.data?.items?.length > 0 && (
-          <div className="inbox-pick">
-            <span className="muted">收件箱（local/每日复盘/收件箱/）：</span>
-            {inbox.data.items.map((it) => (
-              <label key={it.name} className="check">
-                <input type="checkbox" checked={picked.includes(it.name)} onChange={() => togglePick(it.name)} />
-                <AuthImage className="thumb" path={api.inboxImagePath(it.name)} />
-                {it.name} <span className="muted">· {Math.round(it.size / 1024)} KB · {it.mtime.slice(5)}</span>
-              </label>
-            ))}
-          </div>
-        )}
-      </fieldset>
+      <VisionUploadZone
+        kind={kind} setKind={setKind}
+        uploads={uploads} setUploads={setUploads}
+        picked={picked} togglePick={togglePick}
+        inbox={inbox} fileErr={fileErr}
+        disabled={disabled} addFiles={addFiles} total={total}
+      />
 
       <WriteFlow action="vision" body={{ date, kind, uploads, inbox: picked }}
         health={health} toast={toast}
         title="① 读图 → ② 写入 md 数据块"
-        desc="上传的截图只在预览期间存于临时目录、用完即删；确认写入的正是预览出的字段。"
+        desc="上传的截图只在预览期间存于临时目录、用完即删；确认写入的正是预览出的字段。reject 校验不可确认。"
         blockedReason={gate || noImage}
         confirmLabel="确认写入 md"
-        canConfirm={(p) => p.changed}
+        canConfirm={(p) => p.changed && p.can_confirm !== false}
         onDone={() => {
           setUsedInbox(picked)
           setUploads([])
