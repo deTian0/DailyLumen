@@ -571,6 +571,17 @@ def render(result: dict, *, encoding: str | None = None) -> str:
                 f" → `{item['fix_cmd']}`"
             )
 
+    anoms = (result.get("anomalies") or {}).get("anomalies") or []
+    if anoms:
+        L.append("")
+        L.append(f"[个人滚动基线异常波动]（建议性，近 7 天 {len(anoms)} 处）")
+        for a in anoms[:8]:
+            arrow = "偏高" if a["direction"] == "high" else "偏低"
+            L.append(
+                f"  {warn} {a['date']} {a['label']}={a['value']}{a['unit']}"
+                f"（{arrow}，28d均值 {a['mean']}{a['unit']}±{a['std']}，z={a['z']:+.2f}）"
+            )
+
     p_alerts = result.get("promise_miss_streaks") or []
     if p_alerts:
         L.append("")
@@ -839,6 +850,19 @@ def summarize(result: dict) -> dict:
                  count=len(abs_f),
                  summary=f"{len(abs_f)} 维触发（长期低位不算绝对熔断态）",
                  advice="详情: python -m review_tool fuse")
+
+    anoms = (result.get("anomalies") or {}).get("anomalies") or []
+    if anoms:
+        bits = "、".join(f"{a['date']} {a['label']}({a['value']}{a['unit']})" for a in anoms[:3])
+        _add(
+            "anomalies",
+            "滚动基线异常波动",
+            "warn",
+            count=len(anoms),
+            summary=f"{bits} 偏离个人 28 天基线",
+            advice="结合当日作息与训练安排复核，样本点少时已自动抑制误报",
+            affects_health=False,
+        )
 
     p_alerts = result.get("promise_miss_streaks") or []
     if p_alerts:

@@ -117,6 +117,17 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
         with readonly(db_path) as conn:
             return lq.streaks(conn, date)
 
+    @router.get("/anomalies")
+    def get_anomalies(
+        date: str | None = D,
+        lookback_days: int = Query(default=7, ge=1, le=90),
+        k_sigma: float | None = Query(default=None, gt=0.0, le=10.0),
+    ) -> dict[str, Any]:
+        from ..reports.anomalies import collect_anomalies
+
+        with readonly(db_path) as conn:
+            return collect_anomalies(conn, as_of=date, lookback_days=lookback_days, k_sigma=k_sigma)
+
     @router.get("/day-help", response_model=DayHelpOut)
     def get_day_help(date: str | None = D, mode: str | None = Query(default=None)) -> dict[str, Any]:
         return lq.day_help(date, mode)

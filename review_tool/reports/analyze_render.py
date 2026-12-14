@@ -452,6 +452,17 @@ def render_week_md(conn, iso_week: int, *, summary: dict | None = None) -> str |
     L += _week_daily_section(conn, iso_week, start, end)
     L += ["", "## 三、数据要点（脚本计算 · 环比 / 极值 / 连续段）", ""]
     L += _render_highlights(week_highlights(conn, iso_week))
+    from .anomalies import collect_anomalies
+
+    wk_anoms = (collect_anomalies(conn, start_date=d0, end_date=d1) or {}).get("anomalies") or []
+    if wk_anoms:
+        L += ["", "**滚动基线异常点（28 天均值 ± k·σ）**", ""]
+        for a in wk_anoms:
+            arrow = "偏高" if a["direction"] == "high" else "偏低"
+            L.append(
+                f"- `{a['date']}` **{a['label']}** {a['value']}{a['unit']}"
+                f"（{arrow}，基线均值 {a['mean']}{a['unit']}±{a['std']}，z={a['z']:+.2f}）"
+            )
     L += _week_adherence_sections(s)
     L += _week_training_and_learning(s)
     L += ["", "## 八、承诺兑现（次日证据型判定 · 不计入四维评分）", ""]

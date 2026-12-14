@@ -833,6 +833,11 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
 
         result["promise_miss_streaks"] = detect_promise_miss_streaks(conn)
 
+        # C4：体重/训练量/完成率 28 天滚动基线异常检测（建议性，含误报抑制）
+        from .anomalies import collect_anomalies
+
+        result["anomalies"] = collect_anomalies(conn, as_of=latest or today)
+
         # R3：habit_logs ↔ personal_tracks key 隔离（交集非空 → 不健康）
         result["habit_track_overlap"] = habit_track_key_overlap(conn)
 

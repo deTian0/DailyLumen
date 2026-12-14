@@ -177,6 +177,13 @@ BACKUP_KEEP_WEEKLY = True
 PROMISE_MISS_STREAK_DAYS = 3
 PROMISE_DISMISSED_PATH = os.path.join(LOCAL_DIR, "promise_dismissed.json")
 
+# 异常检测（C4）：28 天个人滚动基线 ± k·σ（样本点不足 min_points 时不报，防误报）
+ANOMALY_RULES: dict[str, float | int] = {
+    "window_days": 28,
+    "k_sigma": 2.0,
+    "min_points": 10,
+}
+
 # 本地镜像目标目录（v1.105.0）——「local/ 下 git 未追踪文件」的镜像落点。
 # 默认 D:\Obsidian_data\每日复盘记录，可用 DAILYLUMEN_LOCAL_MIRROR_DIR 覆盖。
 # 写方向：mirror 子命令 local/ → 此目录；读方向：ingest --mirror 从此目录读复盘。
