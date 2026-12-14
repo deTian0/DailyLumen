@@ -3,7 +3,7 @@
 把每天的结构化复盘沉淀进 **SQLite 单一数据源**，再用脚本做周 / 月分析、体检与导出。  
 业务逻辑基于 Python 标准库；配置层使用 **pydantic / pydantic-settings**（M46，默认读 `local/.env`）。
 
-> 当前版本 **1.109.0**（工程全面优化：隐私清理、配置 alias/脱敏、SQLite WAL + 迁移短路、CLI 惰性加载、Web API 安全与并发加固、前端路由分包与窄屏修复、CI 覆盖 Web API + 前端 Vitest；schema **v12**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
+> 当前版本 **1.110.0**（产品与体验全面升级：跨 2026→2027 年 `iso_week` 环比/排序修复、`day-help`/`steward` 修复、v12 跨维关联与 `--month`、`ingest` 多文件入库、CLI 分组帮助与纠错、`doctor --brief/--json/--date`、Web 看板全页交互升级；schema **v12**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
 > · 规则与变更历史见 [`docs/设计说明.md`](docs/设计说明.md)｜**无 WorkBuddy 安装**见 [`docs/独立部署.md`](docs/独立部署.md)｜包级速查见 [`review_tool/README.md`](review_tool/README.md)
 
 ---
@@ -134,7 +134,7 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | 命令                                                   | 用途                                     |
 | ---------------------------------------------------- | -------------------------------------- |
 | `new-day [YYYY-MM-DD] [--force]`                     | 按模板生成当天文件 → `复盘/YYYY-MM/`（**默认关闭**）   |
-| `ingest [路径.md] [--overwrite] [--prune-tracks] [--allow-ai-draft] [--mirror]` | 解析并入库（默认跳过含「草稿/待人审」的未定稿；`--allow-ai-draft` 强制；`--mirror` 从镜像目录读） |
+| `ingest [路径1.md 路径2.md …] [--overwrite] [--prune-tracks] [--allow-ai-draft] [--mirror]` | 解析并入库（支持多文件；默认跳过含「草稿/待人审」的未定稿；`--allow-ai-draft` 强制；`--mirror` 从镜像读） |
 | `mirror [--apply] [--src DIR] [--target DIR] [--no-prune] [--force]` | 把 local/ 未追踪文件镜像到 Obsidian vault（默认 dry-run；manifest+hash 守护同步删除；`.env` 永不镜像） |
 | `week [ISO周] [--json] [--write] [--polish]` / `month …` | 周 / 月分析；`--write` 落盘骨架；`--polish` 仅润色叙述（deepseek / R1）；`month --deep` 深评素材 |
 | `week-done [ISO周] [--json]`                         | 本周做成了什么：ClickUp 完成 + 复盘三件事只读清单（FR-A4） |
@@ -151,7 +151,7 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `clickup-pull [--days N]`                            | ClickUp 已完成任务 → `clickup_done` 快照（会打网） |
 | `clickup-done [YYYY-MM-DD]`                          | 某日 ClickUp 完成了什么（离线读快照，写复盘用） |
 | `keepstrong [--date D] [--write] [--ingest] / --set-weight … --yes` | 练练读/落 md；写回须 `--yes` |
-| `doctor`                                             | 数据体检 + 收工摘要 +「今日能否收工」红绿灯（缺字段/未定稿/未归档） |
+| `doctor [--brief] [--json] [--date YYYY-MM-DD]`      | 数据体检 + 收工摘要 +「今日能否收工」红绿灯（支持 `--brief` 速览 / `--json` 结构化） |
 | `day-help [YYYY-MM-DD] [--mode …]`                   | 一日三步 + workbuddy/deepseek 可复制命令模板 |
 | `finalize [--date D] [--apply]`                      | 入库收尾：重算库分 + sync-docs 一键收口（默认 dry-run；≠ `llm-finalize`） |
 | `promises [起始] [结束] [--json]`                    | 承诺对账：改进点 / 明日 Top 3 次日证据判定 |
@@ -171,7 +171,7 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `export [--format csv\|json] [--out DIR] [--stdout]` | 导出结构化数据                                |
 | `stats [--json]`                                     | 一键统计：md 篇数 / 入库天数 / 打卡行 / 断更空洞（文档取数用） |
 | `chart [--type body\|training\|nutrition\|all] [--out DIR] [--stdout]` | 离线 SVG：默认四维趋势；body/训练柱/热量双轴 |
-| `correlate [--json] [--min-samples N]`               | 跨维关联（睡眠/训练/体重/热量/学习；样本不足 10 仅观察） |
+| `correlate [--json] [--min-samples N] [--month YYYYMM]` | 跨维关联（睡眠/深睡/屏幕/深度工作/训练/体重/热量/学习；样本不足 10 仅观察） |
 | `version`                                            | 打印版本号                                  |
 
 典型日常（复盘当晚）——对齐「一日三步」：

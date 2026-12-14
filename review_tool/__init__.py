@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import importlib
 
-__version__ = "1.109.0"
+__version__ = "1.110.0"
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     # config

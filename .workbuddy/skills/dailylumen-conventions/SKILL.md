@@ -435,8 +435,7 @@ agent_created: true
    下一次 CLI 跑动就归位 —— 要改请改 `config.py` / 代码再走 CLI 收敛。
 4. **`upsert_personal_track` 只增不删**：规范 ID 一改（如裸 `movefree` → `movefree@noon`），
    旧键永久滞留并**重复计依从率**。动的打卡项就要想着跑对账。
-5. **`ingest` 只处理第一个路径参数**：`main()` 里是 `for p in [args[0]]`，多传的路径
-   **静默丢弃**（不报错、不提示）。要入多份就分次调用，或直接跑全量 `ingest`。
+5. **`ingest` 支持多路径参数（v1.110.0 起）**：`ingest a.md b.md` 会依次处理全部传入路径，并对未知 `--flag` 报错退出（rc=2）。
 6. **`raw_path` 会被写入值覆盖**：它列在 `_ALWAYS_OVERWRITE`，而 `parse_file` 直接存
    传入路径 —— 用**相对路径**跑 `ingest` 会把库里的绝对路径改写成相对路径，而
    `doctor` 的 `os.path.exists(path)` 在项目根执行时照样通过，**不报错**（静默污染）。
