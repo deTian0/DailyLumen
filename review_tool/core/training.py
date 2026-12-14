@@ -14,7 +14,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from statistics import mean
+from typing import Any
 
 from ..config import BODYWEIGHT_MOVES, TRAINING_MOVES
 
@@ -80,19 +82,21 @@ def normalize_src(raw: str | None) -> str | None:
     return None
 
 
-def resolve_move(name: str, moves: dict | None = None) -> tuple[str, str, dict | None]:
+def resolve_move(
+    name: str, moves: Mapping[str, Mapping[str, Any]] | None = None
+) -> tuple[str, str, Mapping[str, Any] | None]:
     """动作名 → ``(item_key, 展示名, spec或None)``。
 
     在 ``TRAINING_MOVES`` 里按 aliases 最长优先匹配；未命中时
     ``item_key`` 用展示名本身（保证主键稳定、可重建）。
     """
-    moves = moves if moves is not None else TRAINING_MOVES
+    catalog: Mapping[str, Mapping[str, Any]] = moves if moves is not None else TRAINING_MOVES
     raw = str(name or "").strip()
     if not raw:
         return "unknown", "unknown", None
 
-    best: tuple[int, str, dict] | None = None
-    for key, spec in moves.items():
+    best: tuple[int, str, Mapping[str, Any]] | None = None
+    for key, spec in catalog.items():
         aliases = list(spec.get("aliases") or [key])
         for alias in aliases:
             if not alias:
@@ -178,10 +182,10 @@ def parse_item_line(line: str, moves: dict | None = None) -> dict | None:
 
 
 def _estimate_sets_reps_minutes(
-    sets: int, reps: int, item_key: str, spec: dict | None
+    sets: int, reps: int, item_key: str, spec: Mapping[str, Any] | None
 ) -> float | None:
     """组×次 → 分钟；优先 TRAINING_MOVES，其次 BODYWEIGHT_MOVES。"""
-    bw = None
+    bw: Mapping[str, Any] | None = None
     if spec and spec.get("per_minute"):
         bw = spec
     elif item_key in BODYWEIGHT_MOVES:

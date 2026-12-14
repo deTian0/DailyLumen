@@ -47,8 +47,9 @@ def system_score_from(row: dict) -> float | None:
     **不承担绝对及格判断**（实测全库最高 6.50，用 6 分当及格线没有意义）。
     """
     vals = [row.get(d) for d in DIMENSIONS]
-    if all(v is not None for v in vals):
-        return round(sum(vals) / len(vals), 2)
+    nums = [v for v in vals if v is not None]
+    if len(nums) == len(vals):
+        return round(sum(nums) / len(nums), 2)
     return None
 
 
@@ -58,11 +59,13 @@ def weakest_dimension(row: dict) -> tuple[str, int] | None:
     用途：报告里直接点名「今天哪一维在拖后腿」。这是系统分不再承担及格判断
     之后的替代物 —— 总分只做趋势，短板看这里。
     """
-    vals = [(d, row.get(d)) for d in DIMENSIONS]
-    if any(v is None for _, v in vals):
-        return None
-    field, value = min(vals, key=lambda kv: kv[1])
-    return field, value
+    vals: list[tuple[str, int]] = []
+    for d in DIMENSIONS:
+        v = row.get(d)
+        if v is None:
+            return None
+        vals.append((d, int(v)))
+    return min(vals, key=lambda kv: kv[1])
 
 
 def balance_spread(row: dict) -> int | None:
@@ -71,9 +74,12 @@ def balance_spread(row: dict) -> int | None:
     时间预算是零和的：某一维拉到 9，往往意味着另一维被挤到 1。
     极差大 = 当天的时间分配偏斜，值得在复盘里问一句「这是有意的吗」。
     """
-    vals = [row.get(d) for d in DIMENSIONS]
-    if any(v is None for v in vals):
-        return None
+    vals: list[int] = []
+    for d in DIMENSIONS:
+        v = row.get(d)
+        if v is None:
+            return None
+        vals.append(int(v))
     return max(vals) - min(vals)
 
 
@@ -173,9 +179,11 @@ def compute_health_score(row: dict) -> int | None:
     # 睡眠时长
     sh = row.get("sleep_h")
     if sh is not None:
-        cfg = T["sleep"]
-        parts.append((_bands(sh, cfg["bands"], cfg.get("floor", 1),
-                             gte=cfg.get("gte", True)), w["sleep_h"]))
+        sleep_cfg = T["sleep"]
+        s = _bands(sh, sleep_cfg["bands"], sleep_cfg.get("floor", 1),
+                   gte=sleep_cfg.get("gte", True))
+        if s is not None:
+            parts.append((s, w["sleep_h"]))
 
     # 睡眠质量 (0-100 -> 0-10 直接折算；主观自评，权重最低)
     q = row.get("sleep_quality")
@@ -185,25 +193,32 @@ def compute_health_score(row: dict) -> int | None:
     # 入睡时间
     bt = row.get("bedtime")
     if bt is not None:
-        parts.append((_bedtime_score(bt, T["bedtime"]), w["bedtime"]))
+        s = _bedtime_score(bt, T["bedtime"])
+        if s is not None:
+            parts.append((s, w["bedtime"]))
 
     # 运动
     em = row.get("exercise_min")
     if em is not None:
-        parts.append((_exercise_score(em, row.get("training_day"), T["exercise"]),
-                      w["exercise"]))
+        s = _exercise_score(em, row.get("training_day"), T["exercise"])
+        if s is not None:
+            parts.append((s, w["exercise"]))
 
     # 饮食热量
     dk = row.get("diet_kcal")
     if dk is not None:
-        parts.append((_diet_score(dk, T["diet"]), w["diet"]))
+        s = _diet_score(dk, T["diet"])
+        if s is not None:
+            parts.append((s, w["diet"]))
 
     # 手机屏幕
     ph = row.get("phone_h")
     if ph is not None:
-        cfg = T["phone"]
-        parts.append((_bands(ph, cfg["bands"], cfg.get("floor", 1),
-                             gte=cfg.get("gte", False)), w["phone"]))
+        phone_cfg = T["phone"]
+        s = _bands(ph, phone_cfg["bands"], phone_cfg.get("floor", 1),
+                   gte=phone_cfg.get("gte", False))
+        if s is not None:
+            parts.append((s, w["phone"]))
 
     if not parts:
         return None

@@ -42,6 +42,8 @@ NULL，而训练日达标率正是按这个字段统计，于是长期显示「0
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from typing import Any
 
 from ..config import BODYWEIGHT_MOVES, BODYWEIGHT_RULES
 
@@ -176,8 +178,8 @@ def _sets_in_line(line: str) -> int | None:
     return cn_to_int(m.group(1)) if m else None
 
 
-def _volume_in_line(line: str, pattern: re.Pattern, spec: dict,
-                    rules: dict, keyword_optional: bool = False) -> tuple[int, int, str] | None:
+def _volume_in_line(line: str, pattern: re.Pattern, spec: Mapping[str, Any],
+                    rules: Mapping[str, Any], keyword_optional: bool = False) -> tuple[int, int, str] | None:
     """从一行里读出 (次数, 组数, 原始片段)。识别不出动作则返回 None。
 
     ``keyword_optional=True`` 用于「同一行并列多组」拆分后的**后续段** —— 那里

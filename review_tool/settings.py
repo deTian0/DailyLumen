@@ -425,7 +425,7 @@ def _settings_from_env_map(merged: Mapping[str, str]) -> Settings:
         kwargs[field] = raw
 
     try:
-        return _IsolatedSettings(**kwargs)  # type: ignore[call-arg]
+        return _IsolatedSettings(**kwargs)
     except ValidationError as e:
         raise _wrap_validation_error(e) from e
 
@@ -464,7 +464,7 @@ def load_settings(
 
     try:
         # 生产路径：pydantic-settings 读 os.environ + env_file
-        return Settings(_env_file=path)  # type: ignore[call-arg]
+        return Settings(_env_file=path)
     except ValidationError as e:
         raise _wrap_validation_error(e) from e
     except PydanticSettingsError as e:

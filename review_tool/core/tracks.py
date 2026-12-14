@@ -26,6 +26,8 @@ key 规则
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from ..config import PERSONAL_ITEMS, SLOT_BY_CN, SUPPLEMENT_MARKER
 from .util import slugify, split_items
@@ -34,7 +36,7 @@ from .util import slugify, split_items
 _LEGACY_SLOT_RE = re.compile(r"^\s*(晨间|午间|晚间)\s*[-－—]\s*")
 
 
-def normalize_item(text: str, items: list[dict]) -> dict | None:
+def normalize_item(text: str, items: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     """在 ``items`` 中按 alias 最长优先匹配文本；未命中返回 None。
 
     每项需含 ``aliases``（可迭代）与 ``key``。供 ``PERSONAL_ITEMS`` /
@@ -52,7 +54,7 @@ def normalize_item(text: str, items: list[dict]) -> dict | None:
     return None
 
 
-def resolve_item(fragment: str) -> dict | None:
+def resolve_item(fragment: str) -> Mapping[str, Any] | None:
     """在 PERSONAL_ITEMS 中匹配文本片段；未命中返回 None。"""
     return normalize_item(fragment, PERSONAL_ITEMS)
 

@@ -5,7 +5,9 @@ habit_logs 不参与四维评分（G5）；依从率只在独立指标区出现�
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from typing import Any
 
 from ..config import HABITS
 from .tracks import normalize_item
@@ -14,12 +16,12 @@ from .tracks import normalize_item
 HABIT_CATEGORY = "行为习惯"
 
 
-def resolve_habit(text: str, *, items: list[dict] | None = None) -> dict | None:
+def resolve_habit(text: str, *, items: Sequence[Mapping[str, Any]] | None = None) -> Mapping[str, Any] | None:
     """把任务名 / 展示名归一到 ``HABITS`` 目录项；未命中返回 None。"""
     return normalize_item(text, items if items is not None else HABITS)
 
 
-def habit_by_key(key: str, *, items: list[dict] | None = None) -> dict | None:
+def habit_by_key(key: str, *, items: Sequence[Mapping[str, Any]] | None = None) -> Mapping[str, Any] | None:
     """按 key 取目录项。"""
     for item in (items if items is not None else HABITS):
         if item.get("key") == key:
@@ -108,7 +110,7 @@ def habit_streak(rows: list[dict], habit_key: str, *, as_of: str | None = None) 
 
 def habit_gap(rows: list[dict], habit_key: str, *, as_of: str,
               alert_days: int | None = None,
-              items: list[dict] | None = None) -> dict | None:
+              items: Sequence[Mapping[str, Any]] | None = None) -> dict | None:
     """断更检测：从 ``as_of`` 往回，连续未完成（无行或 done=0）天数 ≥ alert_days。
 
     返回 ``{"habit_key", "gap_days", "alert_days", "as_of", "triggered"}``；
@@ -155,7 +157,7 @@ def habit_gap(rows: list[dict], habit_key: str, *, as_of: str,
 
 
 def detect_gaps(rows: list[dict], *, as_of: str,
-                items: list[dict] | None = None) -> list[dict]:
+                items: Sequence[Mapping[str, Any]] | None = None) -> list[dict]:
     """对目录内全部习惯做断更检测；只返回 ``triggered=True`` 的项。"""
     catalog = items if items is not None else HABITS
     out = []

@@ -195,8 +195,8 @@ def meal_structure(
 
         evening_meals = {"dinner", "snack"} if include_snack else {"dinner"}
         eve_vals = [
-            _item_kcal(it) for it in items
-            if _item_meal(it) in evening_meals and _item_kcal(it) is not None
+            k for it in items
+            if _item_meal(it) in evening_meals and (k := _item_kcal(it)) is not None
         ]
         if eve_vals and day_kcal_from_items and day_kcal_from_items > 0:
             evening_kcal = round(sum(eve_vals), 2)
@@ -381,7 +381,7 @@ def suggest_foods(
 
     while len(picks) < limit and remaining:
         # 最大缺口营养素
-        col = max(remaining, key=remaining.get)
+        col = max(remaining, key=lambda k: remaining[k])
         attr = _COL_TO_ATTR.get(col)
         if not attr:
             remaining.pop(col, None)

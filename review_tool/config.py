@@ -26,8 +26,125 @@
 from __future__ import annotations
 
 import os
+from typing import TypedDict
 
 from .settings import SETTINGS
+
+
+class ProfileConfig(TypedDict):
+    name: str
+    breakfast_window: str
+    macro_targets: dict[str, float]
+    training_weekdays: list[int]
+    height_cm: float | None
+
+
+class NutritionRulesConfig(TypedDict):
+    extreme_kcal: int
+    extreme_streak_days: int
+    max_suggest_foods: int
+    expected_meals: int
+    snack_soft_max: int
+    evening_kcal_share_soft: float
+    evening_includes_snack: bool
+    structure_weights: dict[str, float]
+
+
+class _HabitSpecRequired(TypedDict):
+    key: str
+    label: str
+    aliases: list[str]
+    target_per_week: int
+    alert_days: int
+
+
+class HabitSpec(_HabitSpecRequired, total=False):
+    enabled: bool
+
+
+class PromiseBucketSpec(TypedDict):
+    key: str
+    label: str
+    field: str
+    keywords: list[str]
+
+
+class BodyweightMoveSpec(TypedDict):
+    aliases: list[str]
+    per_minute: float
+    set_rest_sec: float
+    default_reps: int
+
+
+class _TrainingMoveRequired(TypedDict):
+    aliases: list[str]
+    body_part: str
+
+
+class TrainingMoveSpec(_TrainingMoveRequired, total=False):
+    per_minute: float
+    set_rest_sec: float
+    default_reps: int
+    default_set_min: float
+
+
+class AnchorsCfg(TypedDict):
+    anchors: list[tuple[float, int]]
+
+
+class SleepScoreCfg(TypedDict):
+    gte: bool
+    floor: int
+    bands: list[list[float]]
+    good: float
+
+
+class BedtimeScoreCfg(TypedDict):
+    late_night_max: int
+    ok_max: int
+    anchor_min: int
+    floor: int
+    bands: list[list[int]]
+
+
+class ExerciseBranchCfg(TypedDict):
+    bands: list[list[int]]
+    positive: int
+    floor: int
+
+
+class ExerciseScoreCfg(TypedDict):
+    train: ExerciseBranchCfg
+    rest: ExerciseBranchCfg
+    train_ok: int
+
+
+class DietScoreCfg(TypedDict):
+    fallback_target: int
+    floor: int
+    bands: list[list[float]]
+    good_low: int
+    good_high: int
+
+
+class PhoneScoreCfg(TypedDict):
+    gte: bool
+    floor: int
+    bands: list[list[float]]
+    ideal: float
+    bad: float
+
+
+class ScoreThresholdsConfig(TypedDict):
+    work: AnchorsCfg
+    learn: AnchorsCfg
+    life: AnchorsCfg
+    sleep: SleepScoreCfg
+    bedtime: BedtimeScoreCfg
+    exercise: ExerciseScoreCfg
+    diet: DietScoreCfg
+    phone: PhoneScoreCfg
+    weights: dict[str, float]
 
 # ---------------------------------------------------------------------------
 # 路径
@@ -214,7 +331,7 @@ def _macro_targets_from_settings() -> dict[str, float]:
     return out
 
 
-PROFILE = {
+PROFILE: ProfileConfig = {
     "name": SETTINGS.profile_name,
     # 早餐作息窗口（仅用于模板展示与文档说明）
     "breakfast_window": SETTINGS.profile_breakfast_window or "08:00-09:00",
@@ -372,7 +489,7 @@ FOOD_LIB = [
 
 # 营养报告规则（阈值是配置，不进表 —— G4）
 # F1 / FR-E4：三餐结构分是**独立指标**，不进四维（G5）
-NUTRITION_RULES = {
+NUTRITION_RULES: NutritionRulesConfig = {
     "extreme_kcal": 1000,       # 连续低于此热量 → 强提示
     "extreme_streak_days": 3,   # 连续天数门槛
     "max_suggest_foods": 3,     # 贪心组合上限
@@ -492,7 +609,7 @@ SUPPLEMENT_MARKER = "补剂"
 #   alert_days       连续未完成达到此天数 → doctor 断更提示（建议性）
 # ---------------------------------------------------------------------------
 
-HABITS = [
+HABITS: list[HabitSpec] = [
     {
         "key": "reading_30",
         "label": "每日阅读 30 分钟",
@@ -547,7 +664,7 @@ HABITS = [
 
 # 启用中的习惯 —— **报告 / 待办一律只看这个**；HABITS 仍是归一化全量目录
 # （历史 md / ClickUp 任务名仍要能解析，所以不从 HABITS 里删条目）。
-ACTIVE_HABITS = [h for h in HABITS if h.get("enabled", True)]
+ACTIVE_HABITS: list[HabitSpec] = [h for h in HABITS if h.get("enabled", True)]
 
 # ClickUp「习惯与打卡」list id（select_habits / habit_sync 默认源）
 HABITS_LIST_ID = LIST_HABITS
@@ -629,7 +746,7 @@ LEARNING_WEEK_RULES = {
 # 桶顺序即匹配优先级：越具体的桶越靠前（补剂 > 运动 > 学习 > 饮食 > 睡眠 > 手机），
 # 同桶内关键词按长度降序（「手机离手」优先于「手机」）。
 # ---------------------------------------------------------------------------
-PROMISE_BUCKETS = [
+PROMISE_BUCKETS: list[PromiseBucketSpec] = [
     {
         "key": "supplement",
         "label": "补剂",
@@ -752,7 +869,7 @@ PROMISE_DECLINED_BUCKET = "declined"
 # 扩展：按同样结构追加动作即可（键名用中文动作名，aliases 放各种写法）。
 # ---------------------------------------------------------------------------
 
-BODYWEIGHT_MOVES = {
+BODYWEIGHT_MOVES: dict[str, BodyweightMoveSpec] = {
     "俯卧撑": {
         "aliases": ["俯卧撑", "掌上压", "push-up", "pushup", "push up"],
         "per_minute": 20,     # 净速率：1 次 / 3 秒
@@ -800,7 +917,7 @@ BODYWEIGHT_RULES = {
 # 约束：BODYWEIGHT_MOVES 的每个 key 必须在 TRAINING_MOVES 里；两者 alias 不得互抢。
 # ---------------------------------------------------------------------------
 
-TRAINING_MOVES = {
+TRAINING_MOVES: dict[str, TrainingMoveSpec] = {
     "俯卧撑": {
         "aliases": ["俯卧撑", "掌上压", "push-up", "pushup", "push up"],
         "body_part": "胸",
@@ -923,7 +1040,7 @@ DIET_TARGET_KCAL = (
     + float(_MACROS.get("fat_g", 0)) * 9
 ) or None
 
-SCORE_THRESHOLDS = {
+SCORE_THRESHOLDS: ScoreThresholdsConfig = {
     # ===== 时长三维：锚点插值 =====
     # 每项 = [(小时, 分值), ...]，区间内线性插值，两端封顶。
     # 锚点语义统一：5 = 及格（可持续的日常水平）/ 7 = 好 / 10 = 理想（罕见但真实发生）。

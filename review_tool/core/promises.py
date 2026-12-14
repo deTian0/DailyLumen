@@ -264,5 +264,5 @@ def bucket_label(key: str | None, *, buckets: list[dict] | None = None) -> str:
         return "其他"
     for bucket in (buckets if buckets is not None else PROMISE_BUCKETS):
         if bucket["key"] == key:
-            return bucket.get("label") or key
+            return str(bucket.get("label") or key)
     return "其他"
