@@ -558,6 +558,19 @@ def render(result: dict, *, encoding: str | None = None) -> str:
     else:
         L.append(f"  {warn} （无 day_ready）")
 
+    consistency = result.get("consistency") or []
+    if consistency:
+        L.append("")
+        L.append("[数据一致性检查]")
+        for item in consistency:
+            sev = item.get("severity", "warn")
+            mark = crit if sev == "error" else warn
+            auto_hint = "（可自动修复）" if item.get("auto_fixable") else "（仅提示）"
+            L.append(
+                f"  {mark} [{sev}] {item['title']}: {item['count']} 处{auto_hint}"
+                f" → `{item['fix_cmd']}`"
+            )
+
     L.append("")
     L.append("-" * 52)
     # 结论与退出码共用 is_healthy —— 只有一套口径，不会出现「结论说有问题、退出码说没问题」

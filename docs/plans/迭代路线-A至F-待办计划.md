@@ -42,8 +42,8 @@ A → B1/B2 → B3–B5 → C1 → C2–C4 → C6 → D1/D2 → D3–D6 → E �
   - 保留策略可配置(默认最近 14 份 + 每周 1 份),自动清理;
   - 新增 CLI:`backup`(手动)、`restore <file>`(恢复前先再备份当前库,并要求确认标志);
   - 验收:测试覆盖备份生成、保留清理、恢复后数据一致、备份目录被 `.gitignore` 覆盖。
-- [x] B2 迁移规范化:引入 `schema_version` 表与有序迁移脚本目录;每次迁移 = 升级前备份(复用 B1)+ 事务执行 + 升级后校验(`PRAGMA integrity_check`、`foreign_key_check`);提供 `migrate --dry-run`;补迁移测试(从旧版本示例库升级,见 `review_tool/reviews.example.db`)。
-- [ ] B3 `doctor` 数据一致性检查:孤儿记录、日期断档、评分与原文不一致、重复键;每项给出严重级别和可复制的修复命令;支持 `doctor --fix`(仅修复可安全自动修复项,其余只提示)。
+- [x] B2 迁移规范化:引入 `schema_version` 表与有序迁移脚本目录;每次迁移 = 升级前备份(复用 B1)+ 事务执行 + 升级后校验(`PRAGMA integrity_check`、`foreign_key_check`);提供 `migrate --dry-run`;补迁移测试(从旧版本示例库升级,见 `review_tool/reviews.example.db`)。(`6c56ac5`)
+- [x] B3 `doctor` 数据一致性检查:孤儿记录、日期断档、评分与原文不一致、重复键;每项给出严重级别和可复制的修复命令;支持 `doctor --fix`(仅修复可安全自动修复项,其余只提示)。
 - [ ] B4 复盘 Markdown ↔ 数据库校验:检测 md 被手改后未重新入库(或相反),CLI 输出差异;Web 看板在对应日期显示「md 与库不一致」提示(只读,不自动覆盖)。
 - [ ] B5 并发写保护:梳理 Web 与 CLI 同时写库的场景,统一 `busy_timeout` 与重试,补并发测试(多线程/多进程写同一库不丢数据、不死锁)。
 

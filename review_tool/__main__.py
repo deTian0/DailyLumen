@@ -175,7 +175,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         _lazy(".pipeline.keepstrong"),
         "keepstrong [--date D] [--write] [--ingest] | --action-history/--templates | "
         "--set-weight/--create-template/--plan-command --yes"),
-    "doctor": (_lazy(".reports.doctor"), "doctor [--brief] [--json] [--date YYYY-MM-DD]"),
+    "doctor": (_lazy(".reports.doctor"), "doctor [--brief] [--json] [--date YYYY-MM-DD] [--fix]"),
     "day-help": (
         _lazy(".reports.day_help"),
         "day-help [YYYY-MM-DD] [--date D] [--mode workbuddy|deepseek]"),

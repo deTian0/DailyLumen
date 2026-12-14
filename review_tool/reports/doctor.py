@@ -799,6 +799,15 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
         # 分数一致性：库值 vs 字段重算（只读检测，不参与 is_healthy —— 手填覆盖属合法）
         result["score_drift"] = score_drift(conn)
 
+        # B3：数据一致性检查（孤儿记录 / 重复键 / 日期断档 / 评分漂移，带严重级别与修复命令）
+        from .doctor_consistency import check_consistency
+
+        result["consistency"] = check_consistency(
+            conn,
+            history_gaps=result["history_gaps"],
+            score_drift_items=result["score_drift"],
+        )
+
         # 打卡对账：库中打卡行在源 md 找不到对应文本（陈旧/重复条目）
         result["stale_tracks"] = stale_track_rows(conn)
 
@@ -864,6 +873,7 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     as_json = False
     brief = False
+    do_fix = False
     day_opt: str | None = None
     i = 0
     while i < len(args):
@@ -874,6 +884,9 @@ def main(argv: list[str] | None = None) -> int:
         elif a == "--brief":
             brief = True
             i += 1
+        elif a == "--fix":
+            do_fix = True
+            i += 1
         elif a == "--date":
             if i + 1 >= len(args):
                 print("doctor: --date 需要 YYYY-MM-DD", file=sys.stderr)
@@ -883,6 +896,29 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"doctor: 未知参数: {a}", file=sys.stderr)
             return 2
+
+    if do_fix:
+        from ..config import DB_PATH as _DB_PATH
+        from ..storage.db import open_db
+        from .doctor_consistency import apply_safe_fixes
+
+        with open_db(_DB_PATH, init=True) as conn:
+            res_fix = apply_safe_fixes(conn, db_path=_DB_PATH)
+        if res_fix["backup_path"]:
+            print(f"[backup] {res_fix['backup_path']}")
+        if res_fix["total_deleted"]:
+            print(f"[fix] 已安全清理 {res_fix['total_deleted']} 条孤儿记录:")
+            for item in res_fix["fixed"]:
+                print(f"  - {item['table']}: 删除 {item['deleted']} 条")
+        else:
+            print("[fix] 无可自动修复的孤儿记录。")
+        result = diagnose(today=day_opt)
+        remaining = [c for c in (result.get("consistency") or []) if not c["auto_fixable"]]
+        if remaining:
+            print("[提示] 以下项需人工确认，未自动修改:")
+            for c in remaining:
+                print(f"  - [{c['severity']}] {c['title']}（{c['count']}）→ `{c['fix_cmd']}`")
+        return 0 if is_healthy(result) else 1
 
     result = diagnose(today=day_opt)
     if as_json:
