@@ -7,8 +7,8 @@
     from review_tool import parse_text, compute_scores, init_db, upsert
     from review_tool import ingest_all, report_month
 
-命令行入口（49 子命令，详见 ``python -m review_tool -h``）:
-    new-day / ingest / week / week-done / month / ai-context /
+命令行入口（51 子命令，详见 ``python -m review_tool -h``）:
+    new-day / ingest / week / week-done / month / review-quarter / review-year / ai-context /
     llm-review / llm-vision / llm-day / llm-finalize / inbox-archive /
     import-history / clickup / clickup-push / clickup-habit / clickup-task / clickup-pull / clickup-done / clickup-fillin /
     keepstrong / doctor / day-help / quick-entry / remind / finalize / body / coach / habits / daily-pull /

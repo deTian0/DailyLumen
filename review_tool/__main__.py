@@ -236,6 +236,12 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "remind": (
         _lazy(".pipeline.remind"),
         "remind [--date YYYY-MM-DD] [--force] [--dry-run] [--db PATH]"),
+    "review-year": (
+        _lazy(".reports.period_review", "main_year"),
+        "review-year <YYYY> [--out PATH] [--stdout]"),
+    "review-quarter": (
+        _lazy(".reports.period_review", "main_quarter"),
+        "review-quarter <YYYYQN> [--out PATH] [--stdout]"),
     "version": (_version, "version"),
 }
 
@@ -276,8 +282,9 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "promise-draft", "three-things-draft", "improve-draft", "mirror",
     )),
     ("复盘与分析", (
-        "week", "week-done", "month", "ai-context", "body", "coach", "habits",
-        "nutrition", "promises", "tutor", "fuse", "stats", "chart", "correlate",
+        "week", "week-done", "month", "review-quarter", "review-year",
+        "ai-context", "body", "coach", "habits", "nutrition", "promises",
+        "tutor", "fuse", "stats", "chart", "correlate",
     )),
     ("维护与服务", (
         "serve", "backup", "restore", "migrate", "sync-docs", "recompute-scores",
