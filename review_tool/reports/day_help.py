@@ -3,10 +3,26 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import sys
 
-from ..config import get_llm_mode
+from ..config import INPUT_DIR, get_llm_mode
 from ..core.day_help import infer_training_day_hint, render_day_help
+
+
+def _read_day_md(day: str, *, input_dir: str | None = None) -> str | None:
+    """读取当日复盘 md 文本（供 D7 训练日判断）；不存在返回 None。"""
+    if len(day) < 7:
+        return None
+    base = input_dir if input_dir is not None else INPUT_DIR
+    path = os.path.join(base, "复盘", day[:7], f"{day}.md")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     day = ns.date_opt or ns.date or datetime.date.today().isoformat()
     mode = ns.mode if ns.mode is not None else get_llm_mode()
     # D7：仅当本地 md 标明训练日=是时追加 keepstrong / 代勾说明
-    print(render_day_help(day, mode, training_day=infer_training_day_hint(day)))
+    md_text = _read_day_md(day)
+    print(render_day_help(day, mode, training_day=infer_training_day_hint(day, md_text=md_text)))
     return 0
 
 

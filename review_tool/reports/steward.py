@@ -144,7 +144,12 @@ def collect_morning(
         }
 
     abs_fused = [
-        {"label": it["label"], "run": it["run"], "since": it["since"]}
+        {
+            "label": it["label"],
+            "run": it["run"],
+            "since": it["since"],
+            "long_run": bool(it.get("long_run")),
+        }
         for it in (fuse_data.get("absolute") or [])
     ]
 

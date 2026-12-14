@@ -26,8 +26,19 @@ USAGE = "week-done [ISO周] [--json] [--db PATH]"
 _BULLET_RE = re.compile(r"^\s*[-*+]\s+(?:\[[ xX]\]\s*)?(.+?)\s*$")
 
 
-def _iso_week_bounds(iso_week: int, *, year: int | None = None) -> tuple[str, str]:
-    y = year or datetime.date.today().isocalendar()[0]
+def _iso_week_bounds(iso_week: int, *, year: int | None = None,
+                     today: datetime.date | None = None) -> tuple[str, str]:
+    ref = today or datetime.date.today()
+    if year is not None:
+        y = year
+    else:
+        y = ref.isocalendar()[0]
+        # 跨年场景（如 2027-01 查 W52/W53）：若当年该周尚未开始（或当年无 W53），回退至上一年
+        max_w = datetime.date(y, 12, 28).isocalendar()[1]
+        if iso_week > max_w or datetime.date.fromisocalendar(y, iso_week, 1) > ref:
+            prev_max = datetime.date(y - 1, 12, 28).isocalendar()[1]
+            if iso_week <= prev_max:
+                y -= 1
     start = datetime.date.fromisocalendar(y, iso_week, 1)
     end = datetime.date.fromisocalendar(y, iso_week, 7)
     return start.isoformat(), end.isoformat()

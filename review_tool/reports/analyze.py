@@ -670,7 +670,10 @@ def _dump(obj) -> None:
 
 def report_week(conn, iso_week: int | None = None, *, as_json: bool = False) -> list[dict]:
     """周汇总。`as_json=True` 时不打印文本，返回/打印结构化结果。"""
-    cur = conn.execute("SELECT DISTINCT iso_week FROM daily_reviews ORDER BY iso_week")
+    cur = conn.execute(
+        "SELECT iso_week FROM daily_reviews WHERE iso_week IS NOT NULL "
+        "GROUP BY iso_week ORDER BY MIN(date)"
+    )
     weeks = [r[0] for r in cur.fetchall()]
     if iso_week is not None:
         weeks = [w for w in weeks if w == iso_week]
@@ -898,7 +901,32 @@ _HL_FIELDS: tuple[tuple[str, str, int], ...] = (
 
 
 def _prev_data_week(conn, iso_week: int) -> int | None:
-    """上一个**有数据**的 ISO 周（不一定是 iso_week-1，可能隔了断更）。"""
+    """上一个**有数据**的 ISO 周（按实际日历跨年排序，2027-W01 可正确回溯 2026-W53）。"""
+    rows = conn.execute(
+        "SELECT date, iso_week FROM daily_reviews WHERE iso_week IS NOT NULL ORDER BY date"
+    ).fetchall()
+    ordered: list[tuple[int, int]] = []
+    seen: set[tuple[int, int]] = set()
+    for d_str, wk in rows:
+        try:
+            iy = datetime.strptime(d_str, "%Y-%m-%d").isocalendar()[0]
+        except ValueError:
+            continue
+        key = (iy, int(wk))
+        if key not in seen:
+            seen.add(key)
+            ordered.append(key)
+    ordered.sort()
+    # 找到该 iso_week 最近一次出现的位置，取其前一个有数据周
+    idx = -1
+    for i, (_iy, wk) in enumerate(ordered):
+        if wk == iso_week:
+            idx = i
+    if idx > 0:
+        return ordered[idx - 1][1]
+    if idx == 0:
+        return None
+    # 目标周本身暂无数据：回退为小于该周号的最大已有周
     row = conn.execute(
         "SELECT MAX(iso_week) FROM daily_reviews WHERE iso_week<?", (iso_week,)
     ).fetchone()
@@ -1316,7 +1344,7 @@ def render_month_md(conn, month: int, *, summary: dict | None = None) -> str | N
         "SELECT iso_week, MIN(date), MAX(date), COUNT(*), "
         "AVG(system_score), AVG(health_score), AVG(work_score), "
         "AVG(learn_score), AVG(life_score) "
-        "FROM daily_reviews WHERE month=? GROUP BY iso_week ORDER BY iso_week",
+        "FROM daily_reviews WHERE month=? GROUP BY iso_week ORDER BY MIN(date)",
         (month,),
     ).fetchall()
     for wr in week_rows:
