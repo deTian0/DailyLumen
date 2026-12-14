@@ -606,6 +606,77 @@ def resolve_week_md_path(conn, iso_week: int, *, root: str | None = None) -> str
     return os.path.join(root, d0[:7], name)
 
 
+WEEK_DRAFT_MARKER = "<!-- dailylumen:week-draft-pending -->"
+
+
+def resolve_week_draft_path(conn, iso_week: int, *, root: str | None = None) -> str | None:
+    """周报草稿路径（与正式周总结同目录，带 ``-草稿.md`` 后缀，绝不覆盖正式件）。"""
+    formal = resolve_week_md_path(conn, iso_week, root=root)
+    if not formal:
+        return None
+    return formal[:-3] + "-草稿.md"
+
+
+def render_week_draft_md(
+    conn,
+    iso_week: int,
+    *,
+    summary: dict | None = None,
+    polish: bool = False,
+) -> str | None:
+    """渲染带「待确认」标记的周总结草稿（含上周数据 + 趋势 + 承诺兑现），可选 LLM 润色。"""
+    base = render_week_md(conn, iso_week, summary=summary)
+    if base is None:
+        return None
+    lines = base.splitlines()
+    banner = [
+        WEEK_DRAFT_MARKER,
+        "> 📝 **状态：待确认（自动周报草稿）** —— 含上周四维数据、环比趋势与承诺兑现；"
+        "不自动覆盖正式周总结，人工审阅后请去掉本标记或合入正式件。",
+    ]
+    if lines and lines[0].startswith("# "):
+        out_text = "\n".join([lines[0], "", *banner, *lines[1:]]) + "\n"
+    else:
+        out_text = "\n".join([*banner, "", *lines]) + "\n"
+
+    if polish:
+        try:
+            from .report_polish import polish_markdown
+
+            res = polish_markdown(out_text, kind="week")
+            if res.get("polished"):
+                out_text = res["polished"]
+        except Exception:
+            # 润色失败时优雅降级为规则草稿，不阻塞主流程
+            pass
+    return out_text
+
+
+def write_week_draft_md(
+    conn,
+    iso_week: int,
+    *,
+    root: str | None = None,
+    force: bool = False,
+    polish: bool = False,
+) -> tuple[str, str]:
+    """生成并落盘周报草稿。若正式周总结已存在且未传 force，返回 ``(formal_path, 'formal_exists')``。"""
+    formal = resolve_week_md_path(conn, iso_week, root=root)
+    if not formal:
+        return "", "missing"
+    if os.path.isfile(formal) and not force:
+        return formal, "formal_exists"
+    draft_path = resolve_week_draft_path(conn, iso_week, root=root)
+    assert draft_path
+    if os.path.isfile(draft_path) and not force:
+        return draft_path, "skipped"
+    text = render_week_draft_md(conn, iso_week, polish=polish)
+    if text is None:
+        return "", "missing"
+    _write_text(draft_path, text)
+    return draft_path, "written"
+
+
 def resolve_month_md_path(month: int, *, root: str | None = None) -> str:
     root = root or GENERATED_DIR
     y, m = divmod(month, 100)

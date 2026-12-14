@@ -149,6 +149,7 @@ export const api = {
   chartJsonPath: (kind) => `/api/charts/${kind}.json`,
   chartJson: (kind, o) => json(`/api/charts/${kind}.json`, o),
   weekMdPath: (year, week) => `/api/reports/week.md${qs({ year, week })}`,
+  weekDraft: (year, week, o) => json(`/api/reports/week/draft${qs({ year, week })}`, o),
   monthMdPath: (month) => `/api/reports/month.md${qs({ month })}`,
   blobUrl,
 }

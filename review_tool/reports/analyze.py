@@ -59,11 +59,14 @@ from .analyze_render import (  # noqa: F401
     _week_date_span,
     _write_text,
     render_month_md,
+    render_week_draft_md,
     render_week_md,
     resolve_month_md_path,
+    resolve_week_draft_path,
     resolve_week_md_path,
     week_highlights,
     write_month_md,
+    write_week_draft_md,
     write_week_md,
 )
 from .promises import collect as collect_promises  # noqa: F401
@@ -795,9 +798,25 @@ def week_iso_years(conn, iso_week: int) -> list[int]:
 
 def _main_week(
     conn, pos: list[str], *, as_json: bool, do_write: bool,
-    do_force: bool, do_check: bool, do_polish: bool,
+    do_force: bool, do_check: bool, do_polish: bool, do_draft: bool = False,
 ) -> int:
     wk = int(pos[1]) if len(pos) > 1 else None
+    if do_draft:
+        if wk is None:
+            dw = default_week(conn)
+            wk = dw[1] if dw else None
+        if wk is None:
+            print("无任何数据，无法生成周报草稿。")
+            return 1
+        path, status = write_week_draft_md(conn, wk, force=do_force, polish=do_polish)
+        if status == "missing":
+            print(f"ISO 周 {wk} 暂无数据。")
+            return 1
+        if status == "formal_exists":
+            print(f"[skipped] 正式周总结已存在，拒绝覆盖: {path}")
+            return 0
+        print(f"[{status}] {path}")
+        return 0
     if do_polish:
         if wk is None:
             print("用法: week <ISO周> --polish [--write]")
@@ -873,12 +892,13 @@ def main(argv: list[str] | None = None) -> int:
         "do_check": "--check" in argv,
         "do_polish": "--polish" in argv,
     }
+    do_draft = "--draft" in argv
     pos = [a for a in argv if not a.startswith("-")]
     conn = init_db()
     try:
         mode = pos[0] if pos else "month"
         if mode == "week":
-            return _main_week(conn, pos, **opts)
+            return _main_week(conn, pos, do_draft=do_draft, **opts)
         if mode == "month":
             return _main_month(conn, pos, argv, **opts)
         print("用法: python -m review_tool [week|month] [周号|月份] "

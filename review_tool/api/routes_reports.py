@@ -87,6 +87,28 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
             data = q.week_report(conn, year, week)
         return _md_download(data["markdown"], data["filename"])
 
+    @router.get("/reports/week/draft")
+    def get_week_draft(year: int | None = Query(default=None), week: int | None = Query(default=None)) -> dict[str, Any]:
+        """周报草稿预览（C1：只读，带「待确认」标记，不自动覆盖正式总结）。"""
+        from ..reports.analyze import render_week_draft_md, resolve_week_draft_path, resolve_week_md_path
+
+        with q.readonly(db_path) as conn:
+            base = q.week_report(conn, year, week)
+            wk = base["week"]
+            md = render_week_draft_md(conn, wk, summary=base["summary"])
+            formal = resolve_week_md_path(conn, wk)
+            draft_p = resolve_week_draft_path(conn, wk)
+        import os
+
+        return {
+            "year": base["year"],
+            "week": wk,
+            "pending": True,
+            "formal_exists": bool(formal and os.path.isfile(formal)),
+            "filename": os.path.basename(draft_p) if draft_p else f"周总结-W{wk}-草稿.md",
+            "markdown": md or "",
+        }
+
     @router.get("/reports/months", response_model=list[int])
     def list_months() -> list[int]:
         with q.readonly(db_path) as conn:

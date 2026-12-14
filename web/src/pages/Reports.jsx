@@ -79,20 +79,52 @@ function ReportBody({ rep, toast, mdPath }) {
 function WeekView({ toast }) {
   const weeks = useAsync((signal) => api.weeks({ signal }), [])
   const [idx, setIdx] = useState(0)
+  const [draft, setDraft] = useState(null)
+  const [draftBusy, setDraftBusy] = useState(false)
   const cur = weeks.data?.[idx]
   const rep = useAsync(
     (signal) => (cur ? api.week(cur.year, cur.week, { signal }) : Promise.resolve(null)),
     [cur?.year, cur?.week],
   )
+  const loadDraft = async () => {
+    if (!cur) return
+    setDraftBusy(true)
+    try {
+      const d = await api.weekDraft(cur.year, cur.week)
+      setDraft(d)
+    } catch (e) {
+      toast?.(e.message || '周报草稿生成失败', 'err')
+    } finally {
+      setDraftBusy(false)
+    }
+  }
   if (weeks.error) return <ErrorBox error={weeks.error} onRetry={weeks.reload} />
   if (!weeks.data) return <Loading />
   if (!weeks.data.length) return <Empty>库里还没有任何周的数据</Empty>
   return (
     <>
       <div className="toolbar">
-        <Picker label="选择周" items={weeks.data} index={idx} onPick={setIdx}
+        <Picker label="选择周" items={weeks.data} index={idx} onPick={(n) => { setIdx(n); setDraft(null) }}
           fmt={(w) => `${w.year} 第 ${w.week} 周`} />
+        <button type="button" className="btn-ghost" disabled={draftBusy} onClick={loadDraft}>
+          {draftBusy ? '生成中…' : '预览周报草稿（待确认）'}
+        </button>
       </div>
+      {draft && (
+        <Card title={`周报草稿 · ${draft.filename}（待确认）`}
+          right={
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setDraft(null)}>
+              收起
+            </button>
+          }>
+          {draft.formal_exists && (
+            <div className="banner banner-warn" role="status">
+              本周正式周总结已存在；草稿仅作参考，不会覆盖正式总结。
+            </div>
+          )}
+          <Markdown text={draft.markdown} />
+        </Card>
+      )}
       <ReportBody rep={rep} toast={toast} mdPath={api.weekMdPath(cur.year, cur.week)} />
     </>
   )
