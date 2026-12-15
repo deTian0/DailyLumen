@@ -447,7 +447,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P9.2 `tests/architecture/test_repo_layout.py` 扩展**(L2):入库图片白名单、禁止引用 `local/samples`、禁止个人应用名清单入库;`.gitignore` 增补说明。前置:无(**建议最早做**)。 (`d3d96fe`)
 - [x] **P9.3 备份加密**(L3):`backup --encrypt`/`restore` 解密,`cryptography` 放 optional extra;口令不落盘;测试加解密往返与错误口令。前置:无。 (777ac08)
 - [x] **P9.4 `reports/export_data.py` + CLI `export`**(L4)与 schema 说明文档。前置:P1.2。 (29c5bf4)
-- [ ] **P9.5 健康检查脚本**(L5):`scripts/health_check.py` 汇总 ruff/mypy/覆盖率/依赖漏洞/包体积。前置:无。
+- [x] **P9.5 健康检查脚本**(L5):`scripts/health_check.py` 汇总 ruff/mypy/覆盖率/依赖漏洞/包体积。前置:无。 (a28cfbc)
 
 ## B11. 发版
 - [x] **P10.1 G1/G2/G3**:走查、冷启动演练、升版本。前置:B4、B5 完成。（G1/G2/G4 完成；G3 bump `f4217d4` + tag/push `v1.111.0` 完成）
