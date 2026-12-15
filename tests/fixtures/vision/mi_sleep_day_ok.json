@@ -1,0 +1,16 @@
+{
+  "name": "mi_sleep_day_ok",
+  "kind": "mi-sleep",
+  "day": "2026-12-02",
+  "structured": {
+    "日期": "2026年12月2日",
+    "睡眠时长_h": "6小时4分钟",
+    "入睡时间": "01:22",
+    "深睡占比": "20%",
+    "清醒次数": 2,
+    "睡眠质量": 61
+  },
+  "expected_level": "ok",
+  "expected_page_kind": "mi_sleep_day",
+  "notes": "合成模型返回；非真实截图"
+}

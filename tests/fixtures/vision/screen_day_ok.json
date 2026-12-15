@@ -1,0 +1,12 @@
+{
+  "name": "screen_day_ok",
+  "kind": "screen-day",
+  "day": "2026-12-11",
+  "structured": {
+    "date": "2026-12-11",
+    "phone_h": 5.5
+  },
+  "expected_level": "ok",
+  "expected_page_kind": "screen_day",
+  "notes": "合成屏幕日汇总"
+}

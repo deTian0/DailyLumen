@@ -1,0 +1,15 @@
+{
+  "name": "diet_day_ok",
+  "kind": "diet",
+  "day": "2026-12-11",
+  "structured": {
+    "日期": "2026-12-11",
+    "饮食热量_kcal": 1850,
+    "碳水_g": 200,
+    "脂肪_g": 50,
+    "蛋白质_g": 90
+  },
+  "expected_level": "ok",
+  "expected_page_kind": "diet",
+  "notes": "合成饮食日"
+}

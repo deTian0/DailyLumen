@@ -1,0 +1,12 @@
+{
+  "name": "mi_sleep_missing_bedtime",
+  "kind": "mi-sleep",
+  "day": "2026-12-02",
+  "structured": {
+    "日期": "2026-12-02",
+    "睡眠时长_h": 6.5
+  },
+  "expected_level": "reject",
+  "expected_page_kind": "mi_sleep_day",
+  "notes": "缺 bedtime → reject"
+}
