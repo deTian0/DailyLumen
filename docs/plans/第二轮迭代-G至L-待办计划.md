@@ -434,7 +434,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P7.1 `core/experiments.py`**:`recommend(signals, history)→≤3 个实验`、`evaluate(before, after, min_days)→有效/无明显变化/数据不足`;纯函数,测试含样本不足与方向相反情形。前置:无。 (`a0cc6b5`)
 - [x] **P7.2 `storage/experiments_repo.py` + 迁移 017_experiments**（不复用 promises）。前置:P7.1、待决策已拍板。 (`8dd653b`)
 - [x] **P7.3 `reports/week_experiments.py`** 接入周报草稿(C1);草稿标注"待确认",不覆盖正式总结。前置:P7.1–P7.2。 (`4b55cb0`)
-- [ ] **P7.4 `core/minimal_plan.py` + `core/habit_advice.py`**(H3/H4)及 API `writes/experiments.py`(采纳动作)。前置:P7.1。
+- [x] **P7.4 `core/minimal_plan.py` + `core/habit_advice.py`**(H3/H4)及 API `writes/experiments.py`(采纳动作)。前置:P7.1。 (`1ab1c97`)
 - [ ] **P7.5 Web:`ExperimentCard.jsx`** 挂载到 Today。前置:P7.3–P7.4。
 
 ## B9. 智能与检索(J)
