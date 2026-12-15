@@ -11,6 +11,7 @@ import { SystemCard } from '../components/today/SystemCard'
 import { TrainingDayStrip } from '../components/today/TrainingDayStrip'
 import { EveningGuideStrip } from '../components/today/EveningGuideStrip'
 import { ExperimentCard } from '../components/today/ExperimentCard'
+import { MissingFieldsCard } from '../components/today/MissingFieldsCard'
 
 const LIGHT = {
   green: { text: '绿灯', tone: 'green', hint: '可以收工' },
@@ -171,6 +172,13 @@ export default function Today({ toast, health }) {
 
       {experiments.data && (
         <ExperimentCard data={experiments.data} health={health} toast={toast} />
+      )}
+
+      {doctor.data?.result?.data_completeness && (
+        <MissingFieldsCard
+          completeness={doctor.data.result.data_completeness}
+          focusDay={day}
+        />
       )}
 
       <div className="list-toolbar" role="search">
