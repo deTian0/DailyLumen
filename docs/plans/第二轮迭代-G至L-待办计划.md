@@ -419,7 +419,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P4.5 `pipeline/import_apply.py`**(I2.4/I2.5)。Record 列表 → 校验(复用 P0.4,`shot_date` 用文件内日期)→ 与现有值按优先级合并 → 生成导入预览 → 确认后写 md 数据块 + `data_sources`;`--yes` 才跳过确认。前置:P4.4、P0.5、P3.1。 (`8835e0c`)
 - [x] **P4.6 CLI `import` 与 API `import_files`**:`__main__.py` 的 `ROUTES` 新增;`api/writes/import_files.py` 登记写操作;测试:`--dry-run`、`--yes`、冲突。前置:P4.5。 (`0e9a45d`)
 - [x] **P4.7 Web:`ImportPanel.jsx`**。展示预览(新增/更新/冲突/跳过)并确认。前置:P4.6。 (`b8aa4f4`)
-- [x] **P4.8 `reports/data_completeness.py` + Doctor 视图**(I2.8):近 14 天各指标来源与缺失日;`doctor --brief` 摘要一行。前置:P1.2。
+- [x] **P4.8 `reports/data_completeness.py` + Doctor 视图**(I2.8):近 14 天各指标来源与缺失日;`doctor --brief` 摘要一行。前置:P1.2。 (`ea6bdd6`)
 
 ## B6. 屏幕使用明细(I3)
 - [ ] **P5.1 `screen_apps` 提取与落库**:`vision_intake` 的 `screen-apps` 分支 → `Record` 之外携带应用行;经 `app_usage_repo` 写入;校验"各应用之和 ≤ 总时长";`partial` 不覆盖完整数据。前置:P1.3、P3.4。
