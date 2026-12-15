@@ -225,6 +225,23 @@ def render(result: dict, *, encoding: str | None = None) -> str:
     else:
         L.append(f"  {ok} 无缺失")
 
+    dc = result.get("data_completeness") or {}
+    if dc:
+        L.append("")
+        L.append("[近14天客观指标来源]")
+        L.append(f"  窗口 {dc.get('start')} → {dc.get('end')}")
+        for m in dc.get("metrics") or []:
+            miss = m.get("missing_days") or []
+            if miss:
+                sample = ", ".join(miss[:5]) + ("…" if len(miss) > 5 else "")
+                L.append(
+                    f"  {warn} {m.get('label', m.get('field'))}: "
+                    f"缺 {len(miss)} 日（{sample}）"
+                )
+            else:
+                L.append(f"  {ok} {m.get('label', m.get('field'))}: 窗口内均有")
+        L.append("     → 补录：读图 / 文件导入（Web 复盘 · 上下文）")
+
     L.append("")
     L.append("[打卡归一化]")
     if result["unnormalized_tracks"]:
@@ -748,6 +765,17 @@ def summarize(result: dict) -> dict:
          count=len(miss),
          summary=f"核心字段 {pct}%",
          advice=None if not miss else "补齐缺失字段后重新 ingest")
+
+    dc = result.get("data_completeness") or {}
+    dc_miss = int(dc.get("total_missing") or 0)
+    _add(
+        "data_completeness", "近14天指标来源",
+        "ok" if dc and dc_miss == 0 else "warn",
+        count=dc_miss,
+        summary=(dc.get("brief_line") or "未计算"),
+        advice=None if dc_miss == 0 else "去复盘页读图 / 文件导入补录",
+        affects_health=False,
+    )
 
     drift = result.get("score_drift") or []
     _add("score_drift", "分数一致性",

@@ -734,6 +734,13 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
         result["completeness"] = round(rate, 4)
         result["missing_fields"] = missing
 
+        # P4.8：近 14 天客观指标来源 / 缺失日（建议性）
+        from .data_completeness import assess_data_completeness
+
+        result["data_completeness"] = assess_data_completeness(
+            conn, today=today, days=14,
+        )
+
         # 打卡归一化
         uncollapsed = conn.execute(
             "SELECT item_key, COUNT(*) FROM personal_tracks "
@@ -950,6 +957,9 @@ def main(argv: list[str] | None = None) -> int:
             if it["status"] != "ok":
                 mark = "✗" if it["status"] == "crit" else "!"
                 print(f"  [{mark}] {it['title']}: {it['summary']}")
+        dc = result.get("data_completeness") or {}
+        if dc.get("brief_line"):
+            print(f"  {dc['brief_line']}")
         print("")
         print("[收工摘要]")
         print(summary)

@@ -81,6 +81,31 @@ def get_sources(
     return [dict(r) for r in rows]
 
 
+def get_sources_range(
+    conn: sqlite3.Connection,
+    start: str,
+    end: str,
+    *,
+    fields: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """返回 [start, end] 闭区间内来源行；可按 fields 过滤。"""
+    if fields:
+        placeholders = ",".join("?" * len(fields))
+        rows = conn.execute(
+            f"SELECT * FROM data_sources WHERE date>=? AND date<=? "
+            f"AND field IN ({placeholders}) "
+            "ORDER BY date, field, source_kind, id",
+            (start, end, *fields),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM data_sources WHERE date>=? AND date<=? "
+            "ORDER BY date, field, source_kind, id",
+            (start, end),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def is_file_imported(conn: sqlite3.Connection, file_hash: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM import_log WHERE file_hash=? AND status='ok' LIMIT 1",

@@ -1,6 +1,7 @@
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { Card, ErrorBox, Loading, Prose, Stat, StatusMark } from '../components/Common'
+import { SourceBadge } from '../components/SourceBadge'
 
 const STATUS_LABEL = { ok: '正常', warn: '注意', crit: '异常' }
 
@@ -11,6 +12,51 @@ const DOCTOR_CTAS = {
   day_ready: { href: '#/reports?tab=ctx', label: '去完成收工 →' },
   inbox: { href: '#/reports?tab=ctx', label: '去处理收件箱 →' },
   training_sync: { href: '#/life?tab=coach&focus=keepstrong-sync', label: '去练练同步 →' },
+  data_completeness: { href: '#/reports?tab=ctx', label: '去读图 / 导入补录 →' },
+}
+
+export function CompletenessView({ data }) {
+  if (!data?.metrics?.length) return null
+  return (
+    <Card title="近14天客观指标" meta={`${data.start} → ${data.end}`}>
+      <p className="muted">{data.brief_line}</p>
+      <ul className="task-list" aria-label="客观指标完整性">
+        {data.metrics.map((m) => {
+          const kinds = [...new Set(
+            (m.present_days || []).map((p) => p.source_kind).filter(Boolean),
+          )]
+          return (
+            <li key={m.field} className="task">
+              <div className="task-body">
+                <div className="title">
+                  {m.label}
+                  {' '}
+                  {kinds.map((k) => <SourceBadge key={k} kind={k} />)}
+                </div>
+                <div className="sub">
+                  覆盖 {m.covered}/{data.days}
+                  {m.missing_count
+                    ? ` · 缺 ${m.missing_count} 日（${(m.missing_days || []).slice(0, 3).join('、')}${(m.missing_days || []).length > 3 ? '…' : ''}）`
+                    : ' · 无缺失'}
+                </div>
+              </div>
+              <StatusMark
+                tone={m.missing_count ? 'warn' : 'ok'}
+                label={m.missing_count ? '缺日' : '齐'}
+              />
+            </li>
+          )
+        })}
+      </ul>
+      {data.total_missing > 0 && (
+        <p className="doctor-card-cta">
+          <a className="btn-ghost btn-sm" href={data.cta || '#/reports?tab=ctx'}>
+            {data.cta_label || '去读图 / 导入补录'} →
+          </a>
+        </p>
+      )}
+    </Card>
+  )
 }
 
 export function DoctorCards({ summary }) {
@@ -121,6 +167,9 @@ export default function Doctor({ toast }) {
             </>
           )}
       </Card>
+      {doc.data?.result?.data_completeness && (
+        <CompletenessView data={doc.data.result.data_completeness} />
+      )}
       <Card title="熔断判定">
         {fuse.error ? <ErrorBox error={fuse.error} onRetry={fuse.reload} />
           : !fuse.data ? <Loading />
