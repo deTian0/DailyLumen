@@ -443,7 +443,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P8.3 `reports/themes.py`**(J3):关键词频 + 时间窗口,输出 Top N 卡点;LLM 润色可选且走统一接入层。前置:P8.2。 (`b23f1b7`)
 
 ## B10. 隐私与长期维护(L)
-- [ ] **P9.1 Web `PayloadPreviewModal.jsx` + API payload 预览接口**:发送前展示脱敏后内容并确认。前置:P2.3。
+- [x] **P9.1 Web `PayloadPreviewModal.jsx` + API payload 预览接口**:发送前展示脱敏后内容并确认。前置:P2.3。 (`fb5f6b0`)
 - [x] **P9.2 `tests/architecture/test_repo_layout.py` 扩展**(L2):入库图片白名单、禁止引用 `local/samples`、禁止个人应用名清单入库;`.gitignore` 增补说明。前置:无(**建议最早做**)。 (`d3d96fe`)
 - [ ] **P9.3 备份加密**(L3):`backup --encrypt`/`restore` 解密,`cryptography` 放 optional extra;口令不落盘;测试加解密往返与错误口令。前置:无。
 - [ ] **P9.4 `reports/export_data.py` + CLI `export`**(L4)与 schema 说明文档。前置:P1.2。
