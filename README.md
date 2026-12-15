@@ -117,6 +117,8 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
         ├── streak.py                 #   正向连续天数（复盘 / 训练 / 打卡）
         ├── chart.py                  #   离线趋势 SVG（四维 / 体重 / 训练 / 热量双轴）★
         ├── correlate.py              #   跨维关联统计（样本门槛 + Pearson）★
+        ├── search.py                 #   全文检索（local/search.db FTS5）★
+        ├── themes.py                 #   近窗卡点主题（关键词频 + 承诺桶）★
         ├── doctor.py                 #   数据体检（对账 / R3 隔离 / 习惯断更 / 体征…）★
         ├── fuse.py                   #   熔断检测（低分双条件 + 相对基线偏离）★
         ├── ai_review.py              #   「七、AI 评价与建议」上下文构建器 ★
@@ -172,6 +174,8 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `stats [--json]`                                     | 一键统计：md 篇数 / 入库天数 / 打卡行 / 断更空洞（文档取数用） |
 | `chart [--type body\|training\|nutrition\|all] [--out DIR] [--stdout]` | 离线 SVG：默认四维趋势；body/训练柱/热量双轴 |
 | `correlate [--json] [--min-samples N] [--month YYYYMM]` | 跨维关联（睡眠/深睡/屏幕/深度工作/训练/体重/热量/学习；样本不足 10 仅观察） |
+| `search [--rebuild \| <关键词>] [--from D] [--to D] [--json]` | 全文检索（`local/search.db`；可重建） |
+| `themes [--days N] [--end D] [--json] [--polish]`     | 近窗卡点主题（关键词频 + 承诺桶；可选 LLM 润色） |
 | `version`                                            | 打印版本号                                  |
 
 典型日常（复盘当晚）——对齐「一日三步」：

@@ -225,6 +225,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "search": (
         _lazy(".reports.search"),
         "search [--rebuild | <关键词>] [--from D] [--to D] [--json]"),
+    "themes": (
+        _lazy(".reports.themes"),
+        "themes [--days N] [--end YYYY-MM-DD] [--json] [--polish]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "backup": (
@@ -290,7 +293,7 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("复盘与分析", (
         "week", "week-done", "month", "review-quarter", "review-year",
         "ai-context", "body", "coach", "habits", "nutrition", "promises",
-        "tutor", "fuse", "stats", "chart", "correlate", "search",
+        "tutor", "fuse", "stats", "chart", "correlate", "search", "themes",
     )),
     ("维护与服务", (
         "serve", "backup", "restore", "migrate", "sync-docs", "recompute-scores",

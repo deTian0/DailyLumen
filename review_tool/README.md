@@ -88,6 +88,8 @@ reports   ->  pipeline  ->  storage  ->  core
 | `steward.py` | 总管家编排：`--slot morning\|evening\|week`（只调用既有模块，数字可溯源） |
 | `chart.py` | 离线 SVG：默认四维趋势；`--type body|training|nutrition|all`（目标带 / 柱状 / 双轴） |
 | `correlate.py` | 跨维关联：睡眠/训练/体重/热量/学习；样本不足 10 仅观察；相关≠因果 |
+| `search.py` | 全文检索：`local/search.db` FTS5；CLI `search` / `--rebuild` |
+| `themes.py` | 近窗卡点：关键词频 + `PROMISE_BUCKETS`；可选 LLM 润色走统一接入层 |
 | `doctor.py` | 数据体检：schema / 对账 / 熔断 / 体征 / **R3 习惯隔离** / **习惯断更** / **承诺覆盖**（后三项建议性） |
 | `fuse.py` | 熔断检测：低分双条件（绝对+相对基线，v1.38.0）+ 近 7 日 vs 前 28 日均值漂移 |
 | `ai_review.py` | 「AI 评价与建议」的确定性上下文（当日事实 + 7 日均值 + 命中规则；宏量判定复用 core.nutrition） |
@@ -136,9 +138,11 @@ python -m review_tool mirror [--apply] [--src 目录] [--target 目录] [--no-pr
 python -m review_tool stats [--json]                   # 一键统计（文档取数）
 python -m review_tool chart [--type body|training|nutrition|all] [--out 目录] [--stdout]
 python -m review_tool correlate [--json] [--min-samples N]   # 跨维关联（样本不足 10 仅观察）
+python -m review_tool search [--rebuild | <关键词>] [--from D] [--to D] [--json]
+python -m review_tool themes [--days N] [--end D] [--json] [--polish]  # 近窗卡点主题
 python -m review_tool serve [--host …] [--port …] [--enable-write]  # Web 看板（需 web extra + DAILYLUMEN_WEB_KEY）
 python -m review_tool version
-# 权威列表：python -m review_tool -h（当前 42 子命令；new-day 默认关闭）
+# 权威列表：python -m review_tool -h（当前 54 子命令；new-day 默认关闭）
 ```
 
 ## 目录约定
