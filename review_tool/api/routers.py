@@ -12,6 +12,7 @@ def default_routers(*, db_path: str | None = None, write_enabled: bool = False) 
     from .routes_clickup import build_router as clickup_router
     from .routes_intake import build_router as intake_router
     from .routes_life import build_router as life_router
+    from .routes_llm_payload import build_router as llm_payload_router
     from .routes_reports import build_router as reports_router
 
     routers = [
@@ -19,6 +20,7 @@ def default_routers(*, db_path: str | None = None, write_enabled: bool = False) 
         reports_router(db_path=db_path),
         life_router(db_path=db_path),
         ai_router(db_path=db_path),
+        llm_payload_router(),
         # preview 只读可在只读模式挂载；confirm 仅 write_enabled 时注册
         intake_router(db_path=db_path, write_enabled=write_enabled),
     ]

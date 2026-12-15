@@ -1,10 +1,11 @@
 // W11 / FR-I2 + P3.6：读图日流程
 // 上传区 + IntakePreviewTable + 冲突/校验徽标；确认仍走 write/vision 双轨（legacy token）。
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { AuthImage } from './Common'
 import { IntakePreviewTable } from './IntakePreviewTable'
+import { PayloadPreviewModal } from './PayloadPreviewModal'
 import { GateLine, WriteFlow, gateReason } from './WriteFlow'
 
 const MAX_IMAGES = 6
@@ -124,11 +125,39 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
   const [picked, setPicked] = useState([])
   const [fileErr, setFileErr] = useState(null)
   const [usedInbox, setUsedInbox] = useState([])
+  const [payloadOpen, setPayloadOpen] = useState(false)
+  const [payloadText, setPayloadText] = useState('')
+  const payloadWaiterRef = useRef(null)
   const inbox = useAsync((signal) => (health?.readonly === false ? api.inbox({ signal }) : Promise.resolve(null)),
     [health?.readonly])
   const gate = ai && !ai.allowed ? ai.reason : undefined
   const total = uploads.length + picked.length
   const noImage = total === 0 ? '先选择至少一张截图（上传或收件箱）' : undefined
+
+  const beforeVisionPreview = useCallback(() => new Promise((resolve) => {
+    const names = [
+      ...uploads.map((u) => u.name || 'upload'),
+      ...picked,
+    ]
+    const text = [
+      `purpose: vision-llm`,
+      `date: ${date}`,
+      `kind: ${kind}`,
+      `image_count: ${names.length}`,
+      `images: ${names.join(', ')}`,
+      'note: 图片本体不在此预览中展示；确认后才会调用第三方读图 API。',
+    ].join('\n')
+    setPayloadText(text)
+    setPayloadOpen(true)
+    payloadWaiterRef.current = resolve
+  }), [date, kind, uploads, picked])
+
+  const settlePayload = useCallback((ok) => {
+    const resolve = payloadWaiterRef.current
+    payloadWaiterRef.current = null
+    setPayloadOpen(false)
+    resolve?.(ok)
+  }, [])
 
   const addFiles = useCallback(async (rawFiles) => {
     const files = Array.from(rawFiles || []).filter(Boolean)
@@ -186,10 +215,11 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
       <WriteFlow action="vision" body={{ date, kind, uploads, inbox: picked }}
         health={health} toast={toast}
         title="① 读图 → ② 写入 md 数据块"
-        desc="上传的截图只在预览期间存于临时目录、用完即删；确认写入的正是预览出的字段。reject 校验不可确认。"
+        desc="上传的截图只在预览期间存于临时目录、用完即删；确认写入的正是预览出的字段。reject 校验不可确认。发送前先过脱敏 payload 预览。"
         blockedReason={gate || noImage}
         confirmLabel="确认写入 md"
         canConfirm={(p) => p.changed && p.can_confirm !== false}
+        beforePreview={beforeVisionPreview}
         onDone={() => {
           setUsedInbox(picked)
           setUploads([])
@@ -197,6 +227,19 @@ export function VisionDay({ date, health, toast, ai, onWritten }) {
           onWritten?.()
         }}
         renderPreview={VisionPreview} />
+
+      <PayloadPreviewModal
+        open={payloadOpen}
+        text={payloadText}
+        purpose="vision"
+        meta={{ date, kind, image_count: total }}
+        onApproved={() => settlePayload(true)}
+        onRejected={() => {
+          toast?.('已拒绝发送读图请求', 'err')
+          settlePayload(false)
+        }}
+        onClose={() => settlePayload(false)}
+      />
 
       {usedInbox.length > 0 && (
         <WriteFlow action="inbox-archive" body={{ date, files: usedInbox }} health={health} toast={toast}

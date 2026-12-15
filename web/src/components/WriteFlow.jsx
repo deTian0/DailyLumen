@@ -32,7 +32,8 @@ export function gateReason(health, blockedReason) {
 // name：按钮可访问名里的动作名（默认 title），如「预览：同步习惯」
 // canPreview：表单未就绪（如 JSON 语法错）时禁用预览，避免无意义打后端
 export function WriteFlow({ action, params, health, toast, title, desc, renderPreview, confirmLabel = '确认写入',
-  canConfirm, canPreview = true, blockedReason, onDone, body, autoPreview, name, previewLabel = '预览' }) {
+  canConfirm, canPreview = true, blockedReason, onDone, body, autoPreview, name, previewLabel = '预览',
+  beforePreview }) {
   const [plan, setPlan] = useState(null)
   const [res, setRes] = useState(null)
   const [err, setErr] = useState(null)
@@ -57,6 +58,10 @@ export function WriteFlow({ action, params, health, toast, title, desc, renderPr
 
   const preview = () => step(async () => {
     setRes(null)
+    if (beforePreview) {
+      const ok = await beforePreview()
+      if (!ok) return
+    }
     const p = await (body !== undefined ? api.writePlanBody(action, body) : api.writePlan(action, params))
     setPlan(p)
     setRemaining(Number(p?.expires_in) || 300)

@@ -137,6 +137,12 @@ export const api = {
   aiStatus: (o) => json('/api/ai/status', o),
   aiReviewPreview: (date, o) =>
     json(`/api/ai/review-preview${qs({ date })}`, { ...o, method: 'POST' }),
+  // P9.1：LLM payload 脱敏预览 → 确认/拒绝
+  llmPayloadPreview: (body, o) =>
+    json('/api/llm/payload/preview', { ...o, method: 'POST', body }),
+  llmPayloadDecide: (body, o) =>
+    json('/api/llm/payload/decide', { ...o, method: 'POST', body }),
+  llmPayloadLast: (o) => json('/api/llm/payload/last', o),
   // W9 写操作两段式：plan（预览 + 一次性 token）→ confirm（执行预览过的内容）
   writePlan: (action, params, o) =>
     json(`/api/write/${action}/plan${qs(params)}`, { ...o, method: 'POST' }),
@@ -199,6 +205,7 @@ export function errText(e) {
     token_invalid: '确认已失效或已使用，请重新预览',
     token_expired: '确认已过期（5 分钟），请重新预览',
     unauthorized: '访问密钥无效，请重新输入',
+    payload_rejected: '已拒绝发送 LLM 内容',
   }
   return map[e.code] || e.message || '未知错误'
 }
