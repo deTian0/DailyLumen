@@ -472,6 +472,14 @@ def render_week_md(conn, iso_week: int, *, summary: dict | None = None) -> str |
         L += render_phone_structure_md(phone)
     L += ["", "## 八、承诺兑现（次日证据型判定 · 不计入四维评分）", ""]
     L += _render_promise_section(conn, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
+    from .week_experiments import collect_week_experiments, render_week_experiments_md
+
+    exp_data = collect_week_experiments(
+        conn,
+        week_start=start.strftime("%Y-%m-%d"),
+        week_end=end.strftime("%Y-%m-%d"),
+    )
+    L += render_week_experiments_md(exp_data)
     L += [
         "", "## 九、自动生成说明", "",
         "> 本文件由 CLI `--write` 落盘。关键发现 / 与上周对比 / 行动清单等叙事段"
