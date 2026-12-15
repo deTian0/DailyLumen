@@ -10,6 +10,7 @@ import { PullPreview } from '../components/today/PullPreview'
 import { SystemCard } from '../components/today/SystemCard'
 import { TrainingDayStrip } from '../components/today/TrainingDayStrip'
 import { EveningGuideStrip } from '../components/today/EveningGuideStrip'
+import { ExperimentCard } from '../components/today/ExperimentCard'
 
 const LIGHT = {
   green: { text: '绿灯', tone: 'green', hint: '可以收工' },
@@ -52,6 +53,11 @@ export default function Today({ toast, health }) {
     { cacheKey: `trainingDay:${day}`, ttlMs: 30_000 },
   )
   const evening = useAsync((signal) => api.steward('evening', {}, { signal }), [])
+  const experiments = useAsync(
+    (signal) => api.experiments(undefined, { signal }),
+    [],
+    { cacheKey: `experiments:${day}`, ttlMs: 30_000 },
+  )
   const days = useMemo(() => weekDays(day), [day])
   const weekDone = useAsync((signal) => api.done(days[0], days[6], { signal }), [days])
 
@@ -161,6 +167,10 @@ export default function Today({ toast, health }) {
         <div className="banner banner-warn" role="status">
           夜间指引暂不可用：{errText(evening.error)}
         </div>
+      )}
+
+      {experiments.data && (
+        <ExperimentCard data={experiments.data} health={health} toast={toast} />
       )}
 
       <div className="list-toolbar" role="search">

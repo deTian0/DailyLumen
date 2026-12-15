@@ -138,4 +138,39 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
         with readonly(db_path) as conn:
             return lq.steward(conn, slot, as_of=date, year=year, week=week)
 
+    @router.get("/experiments")
+    def get_experiments(date: str | None = D) -> dict[str, Any]:
+        """今日实验提案 + 进行中 + 最小目标集（P7.5）。"""
+        from datetime import date as date_cls
+        from datetime import timedelta
+
+        from ..core.minimal_plan import build_minimal_goals
+        from ..reports.week_experiments import collect_week_experiments
+        from ..storage import experiments_repo as er
+
+        day = date or date_cls.today().isoformat()
+        start = (date_cls.fromisoformat(day) - timedelta(days=6)).isoformat()
+        with readonly(db_path) as conn:
+            pack = collect_week_experiments(conn, week_start=start, week_end=day)
+            active = er.list_active(conn)
+            row = conn.execute(
+                "SELECT sleep_h, system_score, training_day FROM daily_reviews WHERE date=?",
+                (day,),
+            ).fetchone()
+            state = {}
+            if row:
+                state = {
+                    "sleep_h": row[0],
+                    "system_score": row[1],
+                    "training_day": row[2],
+                }
+            minimal = build_minimal_goals(state)
+        return {
+            "date": day,
+            "proposals": pack.get("proposals") or [],
+            "active": active,
+            "minimal": minimal,
+            "note": "实验需预览确认后才会生效；最小目标集不改评分。",
+        }
+
     return router

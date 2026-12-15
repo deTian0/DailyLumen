@@ -435,7 +435,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P7.2 `storage/experiments_repo.py` + 迁移 017_experiments**（不复用 promises）。前置:P7.1、待决策已拍板。 (`8dd653b`)
 - [x] **P7.3 `reports/week_experiments.py`** 接入周报草稿(C1);草稿标注"待确认",不覆盖正式总结。前置:P7.1–P7.2。 (`4b55cb0`)
 - [x] **P7.4 `core/minimal_plan.py` + `core/habit_advice.py`**(H3/H4)及 API `writes/experiments.py`(采纳动作)。前置:P7.1。 (`1ab1c97`)
-- [ ] **P7.5 Web:`ExperimentCard.jsx`** 挂载到 Today。前置:P7.3–P7.4。
+- [x] **P7.5 Web:`ExperimentCard.jsx`** 挂载到 Today。前置:P7.3–P7.4。 (`PENDING`)
 
 ## B9. 智能与检索(J)
 - [ ] **P8.1 `core/missing_fields.py` + `MissingFieldsCard.jsx`**(J1):由 `data_completeness` 驱动,不推送、只展示。前置:P4.8。
