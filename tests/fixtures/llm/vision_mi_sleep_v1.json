@@ -1,5 +1,6 @@
 {
   "name": "vision_mi_sleep_v1",
+  "kind": "vision",
   "task": "vision_sleep",
   "schema_version": "1.2",
   "recorded_response": "{\"睡眠时长_h\": 6.0667, \"入睡时间\": \"01:22\", \"深睡比例\": 20, \"清醒次数\": 2, \"睡眠质量\": 61}",
@@ -10,5 +11,7 @@
     "清醒次数": 2,
     "睡眠质量": 61
   },
-  "expected_optional_missing_contains": ["体脂率"]
+  "expected_optional_missing_contains": [
+    "体脂率"
+  ]
 }

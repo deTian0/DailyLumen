@@ -1,0 +1,22 @@
+{
+  "name": "experiments_recommend_v1",
+  "kind": "experiments",
+  "task": "experiment_recommend",
+  "schema_version": "1.0",
+  "signals": {
+    "anomalies": [
+      {"metric": "sleep_h", "direction": "low", "label": "睡眠", "z": -2.5, "mean": 6.0},
+      {"metric": "phone_h", "direction": "high", "label": "屏幕", "z": 2.2, "mean": 5.0},
+      {"metric": "deepwork_h", "direction": "low", "label": "深工", "z": -2.1, "mean": 1.0}
+    ],
+    "promise_miss_streaks": [],
+    "correlate": [],
+    "data_completeness": {"total_missing": 0}
+  },
+  "history": [],
+  "expected": {
+    "max_len": 3,
+    "metrics": ["sleep_h", "phone_h", "deepwork_h"],
+    "directions": {"sleep_h": "up", "phone_h": "down", "deepwork_h": "up"}
+  }
+}

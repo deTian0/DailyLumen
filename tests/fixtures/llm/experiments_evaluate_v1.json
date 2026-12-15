@@ -1,0 +1,24 @@
+{
+  "name": "experiments_evaluate_v1",
+  "kind": "experiments",
+  "task": "experiment_evaluate",
+  "schema_version": "1.0",
+  "cases": [
+    {
+      "name": "insufficient",
+      "before": [6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0],
+      "after": [7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0],
+      "direction": "up",
+      "min_days": 21,
+      "expected_outcome": "数据不足"
+    },
+    {
+      "name": "effective_up",
+      "before": [6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0],
+      "after": [7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0],
+      "direction": "up",
+      "min_days": 21,
+      "expected_outcome": "有效"
+    }
+  ]
+}
