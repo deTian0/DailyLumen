@@ -168,6 +168,10 @@ HISTORY_SRC_DIR = SETTINGS.history_src_dir
 # 导出目录（个人数据；默认 local/exports/）
 EXPORT_DIR = os.path.join(LOCAL_DIR, "exports")
 
+# 文件导入通道（I2）：local/import/{processed,failed}/；已被 local/** gitignore
+IMPORT_DIR = os.path.join(LOCAL_DIR, "import")
+IMPORT_POLL_SECONDS = 5
+
 # 数据库自动备份目录与保留策略（B1；local/** 已由 .gitignore 忽略）
 BACKUP_DIR = os.path.join(LOCAL_DIR, "backups")
 BACKUP_KEEP_RECENT = 14
