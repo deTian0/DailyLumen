@@ -172,6 +172,9 @@ EXPORT_DIR = os.path.join(LOCAL_DIR, "exports")
 IMPORT_DIR = os.path.join(LOCAL_DIR, "import")
 IMPORT_POLL_SECONDS = 5
 
+# 全文检索旁路库（J2 / P8.2）：可重建，不进主库迁移
+SEARCH_DB_PATH = os.path.join(LOCAL_DIR, "search.db")
+
 # 数据库自动备份目录与保留策略（B1；local/** 已由 .gitignore 忽略）
 BACKUP_DIR = os.path.join(LOCAL_DIR, "backups")
 BACKUP_KEEP_RECENT = 14

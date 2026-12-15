@@ -152,6 +152,17 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
         with q.readonly(db_path) as conn:
             return q.phone_structure(conn, days=days)
 
+    @router.get("/search")
+    def get_search(
+        q_text: str = Query(alias="q", default=""),
+        date_from: str | None = Query(default=None, alias="from"),
+        date_to: str | None = Query(default=None, alias="to"),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> dict[str, Any]:
+        from ..reports.search import run_search
+
+        return run_search(q_text, date_from=date_from, date_to=date_to, limit=limit)
+
     # ---------------- 图表（首期嵌现有 SVG）----------------
     # W16：JSON 路由必须排在 SVG 路由之前——`{kind}` 默认匹配 `[^/]+`（含点），
     # 否则 `/charts/trends.json` 会被 `{kind}` 抢先匹配成 kind="trends.json"。

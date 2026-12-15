@@ -222,6 +222,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         "chart [--type body|training|nutrition|all] [--out DIR] [--stdout]"),
     "correlate": (
         _lazy(".reports.correlate"), "correlate [--json] [--min-samples N] [--month YYYYMM]"),
+    "search": (
+        _lazy(".reports.search"),
+        "search [--rebuild | <关键词>] [--from D] [--to D] [--json]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "backup": (
@@ -287,7 +290,7 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("复盘与分析", (
         "week", "week-done", "month", "review-quarter", "review-year",
         "ai-context", "body", "coach", "habits", "nutrition", "promises",
-        "tutor", "fuse", "stats", "chart", "correlate",
+        "tutor", "fuse", "stats", "chart", "correlate", "search",
     )),
     ("维护与服务", (
         "serve", "backup", "restore", "migrate", "sync-docs", "recompute-scores",

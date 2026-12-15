@@ -11,13 +11,14 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
-from ..config import BACKUP_DIR, BACKUP_KEEP_RECENT, BACKUP_KEEP_WEEKLY, DB_PATH, SCHEMA_PATH
+from ..config import BACKUP_DIR, BACKUP_KEEP_RECENT, BACKUP_KEEP_WEEKLY, DB_PATH, SCHEMA_PATH, SEARCH_DB_PATH
 from ..core.tracks import normalize_legacy_item
 from .schema_defs import (
     _ADD_COLUMNS,
@@ -507,6 +508,19 @@ def get_conn(db_path: str | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
     return conn
+
+
+def open_search_db(path: str | None = None) -> sqlite3.Connection:
+    """打开/创建全文检索旁路库（``local/search.db``）；**唯一**允许的第二处 connect 入口。
+
+    与主库分离，可随时删除重建；不参与 ``SCHEMA_VERSION``。
+    """
+    target = path or SEARCH_DB_PATH
+    if target != ":memory:":
+        parent = os.path.dirname(os.path.abspath(target))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+    return get_conn(target)
 
 
 @contextlib.contextmanager
