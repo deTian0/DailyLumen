@@ -412,7 +412,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P3.7 回归与覆盖**(I1.7):合成夹具 `tests/fixtures/vision/`;`vision_intake` 与新模块覆盖率 ≥90%;补充 `tests/fixtures/llm/` 回归样例(J4)。前置:P3.4。 (`c0427ed`)
 
 ## B5. 文件导入通道(I2)
-- [ ] **P4.1 `integrations/importers/base.py` + `registry.py`**。协议、注册、`sniff` 自动选择;测试:无匹配时报"无法识别"并移入 `failed/`。前置:P0.1。
+- [x] **P4.1 `integrations/importers/base.py` + `registry.py`**。协议、注册、`sniff` 自动选择;测试:无匹配时报"无法识别"并移入 `failed/`。前置:P0.1。 (`6148ae5`)
 - [ ] **P4.2 `generic_json.py` + `health_connect_csv.py`**。列映射读自配置(不硬编码个人设备列名);测试用合成 CSV/JSON(含 BOM、中文表头、日期格式变体、缺列)。前置:P4.1。
 - [ ] **P4.3 `mi_fitness_export.py`**。**先实现可配置列映射 + 表头自动识别**,默认映射仅放"公开资料可确认"的列,并在模块 docstring 写明"待用真实导出包校验";获得脱敏样例后再补正式映射与夹具(见待决策)。前置:P4.1。
 - [ ] **P4.4 `pipeline/import_dir.py`**。扫描 `local/import/`、计算文件哈希、查 `import_log` 去重、移动到 `processed/`/`failed/` 并写 `.error.txt`;`--watch` 用标准库轮询;测试:重复文件跳过、半写入文件(大小变化中)延后处理、权限错误不崩溃。前置:P4.1、P1.2。
