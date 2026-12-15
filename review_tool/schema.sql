@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS daily_reviews (
         CHECK (breakfast_on_time IN (0, 1)),   -- 1=早餐按时 0=否
     phone_h         REAL
         CHECK (phone_h IS NULL OR phone_h >= 0),
+    steps           INTEGER
+        CHECK (steps IS NULL OR steps >= 0),       -- 日步数（v16；客观采集，不评分）
 
     -- 工作 / 学习 / 生活
     deepwork_h      REAL

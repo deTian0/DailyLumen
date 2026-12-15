@@ -87,7 +87,7 @@ class TestDataCompleteness(unittest.TestCase):
     def test_full_cover_brief(self):
         for i in range(14):
             d = (date(2099, 1, 1) + timedelta(days=i)).isoformat()
-            self._ins_review(d, sleep_h=7, phone_h=2, diet_kcal=1800)
+            self._ins_review(d, sleep_h=7, phone_h=2, diet_kcal=1800, steps=8000)
         self.conn.commit()
         out = assess_data_completeness(self.conn, today=self.end, days=14)
         self.assertEqual(out["total_missing"], 0)

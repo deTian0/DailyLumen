@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
@@ -14,7 +14,7 @@ COLUMNS = [
     "exercise_min", "exercise_src",
     "commute_done",
     "diet_kcal", "carbs_g", "fat_g", "protein_g",
-    "meals_count", "breakfast_on_time", "phone_h",
+    "meals_count", "breakfast_on_time", "phone_h", "steps",
     "deepwork_h", "learn_h", "life_h", "energy", "mood",
     "health_score", "work_score", "learn_score", "life_score",
     "system_score", "summary", "raw_path", "ingested_at",
@@ -52,6 +52,8 @@ _ADD_COLUMNS = [
     ("nap_min", "ALTER TABLE daily_reviews ADD COLUMN nap_min INTEGER"),
     ("deep_sleep_pct", "ALTER TABLE daily_reviews ADD COLUMN deep_sleep_pct INTEGER"),
     ("awake_count", "ALTER TABLE daily_reviews ADD COLUMN awake_count INTEGER"),
+    # v15 -> v16：步数（客观采集；不参与四维评分）
+    ("steps", "ALTER TABLE daily_reviews ADD COLUMN steps INTEGER"),
 ]
 
 _TRACKS_DDL = """

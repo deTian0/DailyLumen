@@ -11,9 +11,9 @@ from typing import Any
 from ..storage import source_repo as sr
 
 # 客观采集指标（英文字段名 = data_sources.field / daily_reviews 列）
-OBJECTIVE_FIELDS: tuple[str, ...] = ("sleep_h", "phone_h", "diet_kcal")
-# 仅当 data_sources 里出现才纳入（库表尚无 steps 列，P1.4 待决策）
-OPTIONAL_SOURCE_ONLY_FIELDS: tuple[str, ...] = ("steps",)
+OBJECTIVE_FIELDS: tuple[str, ...] = ("sleep_h", "phone_h", "diet_kcal", "steps")
+# 预留：仅当 data_sources 出现才纳入、且尚无 daily_reviews 列的字段
+OPTIONAL_SOURCE_ONLY_FIELDS: tuple[str, ...] = ()
 
 FIELD_LABELS: dict[str, str] = {
     "sleep_h": "睡眠",
@@ -23,7 +23,7 @@ FIELD_LABELS: dict[str, str] = {
 }
 
 # daily_reviews 上确有的列（缺列时只看来源表）
-_REVIEW_VALUE_COLS: frozenset[str] = frozenset({"sleep_h", "phone_h", "diet_kcal"})
+_REVIEW_VALUE_COLS: frozenset[str] = frozenset({"sleep_h", "phone_h", "diet_kcal", "steps"})
 
 
 def _parse_day(day: str) -> date:

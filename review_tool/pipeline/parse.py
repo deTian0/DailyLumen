@@ -75,6 +75,7 @@ FIELD_MAP = {
     "meals_count": "meals_count", "三餐次数": "meals_count", "三餐情况": "meals_count",
     "breakfast_on_time": "breakfast_on_time", "早餐按时": "breakfast_on_time",
     "phone_h": "phone_h", "手机屏幕_h": "phone_h", "手机屏幕": "phone_h",
+    "steps": "steps", "步数": "steps",
     "deepwork_h": "deepwork_h", "深度工作_h": "deepwork_h", "深度工作": "deepwork_h",
     "learn_h": "learn_h", "学习投入_h": "learn_h", "学习_h": "learn_h", "学习投入": "learn_h",
     "life_h": "life_h", "生活投入_h": "life_h", "生活_h": "life_h", "生活投入": "life_h",

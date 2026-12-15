@@ -62,10 +62,10 @@ class TestMigrationV13ToV15(unittest.TestCase):
         conn.row_factory = sqlite3.Row
         return conn
 
-    def test_registry_covers_through_15(self):
+    def test_registry_covers_013_015(self):
         versions = [m.version for m in MIGRATIONS]
         self.assertEqual(versions, list(range(1, SCHEMA_VERSION + 1)))
-        self.assertEqual(SCHEMA_VERSION, 15)
+        self.assertGreaterEqual(SCHEMA_VERSION, 15)
         names = {m.name for m in MIGRATIONS}
         self.assertIn("013_data_sources", names)
         self.assertIn("014_import_log", names)
@@ -74,7 +74,7 @@ class TestMigrationV13ToV15(unittest.TestCase):
     def test_migrate_creates_three_tables_and_bumps(self):
         conn = self._conn()
         summary = migrate(conn)
-        self.assertEqual(summary["version_after"], 15)
+        self.assertGreaterEqual(summary["version_after"], 15)
         self.assertTrue(summary["data_sources_created"])
         self.assertTrue(summary["import_log_created"])
         self.assertTrue(summary["app_usage_created"])
@@ -87,7 +87,7 @@ class TestMigrationV13ToV15(unittest.TestCase):
         self.assertIn("data_sources", tables)
         self.assertIn("import_log", tables)
         self.assertIn("app_usage", tables)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 15)
+        self.assertGreaterEqual(conn.execute("PRAGMA user_version").fetchone()[0], 15)
         self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         # 旧数据完好
         row = conn.execute(
@@ -103,7 +103,7 @@ class TestMigrationV13ToV15(unittest.TestCase):
         self.assertFalse(s2["data_sources_created"])
         self.assertFalse(s2["import_log_created"])
         self.assertFalse(s2["app_usage_created"])
-        self.assertEqual(s2["version_after"], 15)
+        self.assertGreaterEqual(s2["version_after"], 15)
         conn.close()
 
     def test_checks_reject_bad_source_kind(self):
@@ -128,8 +128,8 @@ class TestMigrationV13ToV15(unittest.TestCase):
         dry = run_migrations(self.path, dry_run=True, backup_dir=bdir)
         self.assertTrue(dry["dry_run"])
         self.assertEqual(dry["current_version"], 12)
-        self.assertEqual(dry["target_version"], 15)
-        self.assertEqual(len(dry["pending"]), 3)
+        self.assertEqual(dry["target_version"], SCHEMA_VERSION)
+        self.assertEqual(len(dry["pending"]), SCHEMA_VERSION - 12)
         self.assertFalse(os.path.isdir(bdir))
         with self._conn() as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 12)
@@ -152,7 +152,7 @@ class TestMigrationV13ToV15(unittest.TestCase):
             c.execute("PRAGMA user_version = 12")
             c.commit()
         res = run_migrations(copy_db, backup_dir=os.path.join(self.tmp, "b"))
-        self.assertEqual(res["version_after"], 15)
+        self.assertEqual(res["version_after"], SCHEMA_VERSION)
         self.assertEqual(res["integrity_check"], "ok")
 
     def test_fresh_init_has_tables(self):
@@ -163,7 +163,7 @@ class TestMigrationV13ToV15(unittest.TestCase):
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         self.assertTrue({"data_sources", "import_log", "app_usage"} <= tables)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 15)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         conn.close()
 
 
