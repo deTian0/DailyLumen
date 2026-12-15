@@ -37,8 +37,8 @@ class TestPhoneStructure(unittest.TestCase):
             "screenshot",
         )
         self.conn.execute(
-            "INSERT INTO daily_reviews(date, sleep_h) VALUES (?, ?), (?, ?)",
-            ("2099-01-01", 7.0, "2099-01-02", 6.5),
+            "INSERT INTO daily_reviews(date, sleep_h, learn_h) VALUES (?, ?, ?), (?, ?, ?)",
+            ("2099-01-01", 7.0, 1.5, "2099-01-02", 6.5, 0.5),
         )
         self.conn.commit()
 
@@ -61,6 +61,13 @@ class TestPhoneStructure(unittest.TestCase):
         md = "\n".join(render_phone_structure_md(data))
         self.assertIn("类别占比", md)
         self.assertIn("样本不足", md)
+        # P5.4：阅读类对照 learn_h，不改评分
+        rv = data["reading_vs_learn"]
+        self.assertEqual(rv["reading_category_minutes"], 50.0)
+        self.assertEqual(rv["learn_h_sum"], 2.0)
+        self.assertIsNone(rv["weread_daily_minutes"])
+        self.assertIn("不改评分", rv["note"])
+        self.assertIn("阅读类 vs 学习投入", md)
 
 
 if __name__ == "__main__":

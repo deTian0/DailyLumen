@@ -110,6 +110,7 @@ function PhoneStructureView({ days }) {
   }
   const tops = data.data.top_apps || []
   const corr = data.data.correlate_sleep || {}
+  const reading = data.data.reading_vs_learn || {}
   return (
     <>
       <div className="chart-well" style={{ minHeight: 260 }}>
@@ -132,6 +133,15 @@ function PhoneStructureView({ days }) {
           ? `${corr.label}: n=${corr.n} · r=${corr.r}（${corr.strength}）· 相关≠因果`
           : `${corr.label || '应用合计 ↔ 睡眠'}: n=${corr.n ?? 0} 样本不足，仅作观察`}
       </p>
+      {reading.note && (
+        <p className="hint" data-testid="reading-vs-learn">
+          阅读类 {reading.reading_category_minutes ?? 0} 分钟
+          {' · '}
+          learn_h 合计 {reading.learn_h_sum ?? 0} h
+          {' · '}
+          {reading.note}
+        </p>
+      )}
     </>
   )
 }

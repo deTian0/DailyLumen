@@ -99,6 +99,43 @@ def correlate_phone_vs_sleep(
     }
 
 
+def reading_vs_learn(
+    conn,
+    start: str,
+    end: str,
+    categories: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """阅读类 app_usage 分钟 vs 复盘 ``learn_h``（展示用，不改评分）。
+
+    微信读书 Gateway 仅提供书单旁证，**无日阅读分钟**入库；此处不调用 Weread API。
+    """
+    cats = categories if categories is not None else category_share(conn, start, end)
+    reading_min = 0.0
+    for c in cats:
+        if str(c.get("category") or "") == "阅读":
+            reading_min = float(c.get("minutes") or 0)
+            break
+    learn_h = 0.0
+    learn_days = 0
+    for r in conn.execute(
+        "SELECT learn_h FROM daily_reviews "
+        "WHERE date>=? AND date<=? AND learn_h IS NOT NULL",
+        (start, end),
+    ):
+        learn_h += float(r[0] or 0)
+        learn_days += 1
+    return {
+        "reading_category_minutes": round(reading_min, 1),
+        "learn_h_sum": round(learn_h, 2),
+        "learn_days": learn_days,
+        "weread_daily_minutes": None,
+        "note": (
+            "阅读类为手机 app_usage 分类合计；微信读书无日阅读分钟入库，"
+            "仅书单旁证。本块只展示，不改评分口径。"
+        ),
+    }
+
+
 def collect_phone_structure(
     conn,
     start: str,
@@ -107,12 +144,13 @@ def collect_phone_structure(
     top_n: int = 5,
     min_samples: int = MIN_SAMPLES,
 ) -> dict[str, Any]:
-    """完整结构包：类别占比 + Top N + 与睡眠相关。"""
+    """完整结构包：类别占比 + Top N + 与睡眠相关 + 阅读对照（P5.4）。"""
     cats = category_share(conn, start, end)
     apps = top_apps(conn, start, end, n=top_n)
     corr = correlate_phone_vs_sleep(
         conn, start, end, min_samples=min_samples,
     )
+    reading = reading_vs_learn(conn, start, end, categories=cats)
     return {
         "start": start,
         "end": end,
@@ -120,6 +158,7 @@ def collect_phone_structure(
         "top_apps": apps,
         "total_minutes": round(sum(c["minutes"] for c in cats), 1),
         "correlate_sleep": corr,
+        "reading_vs_learn": reading,
     }
 
 
@@ -157,6 +196,17 @@ def render_phone_structure_md(data: dict[str, Any]) -> list[str]:
             f"- {corr.get('label')}: n={corr['n']} · r={corr['r']} "
             f"（{corr.get('strength')}）· {corr.get('disclaimer')}"
         )
+    rv = data.get("reading_vs_learn") or {}
+    if rv:
+        L += [
+            "",
+            "### 阅读类 vs 学习投入（展示）",
+            "",
+            f"- 阅读类 app：{rv.get('reading_category_minutes', 0)} 分钟",
+            f"- 复盘 learn_h 合计：{rv.get('learn_h_sum', 0)} h"
+            f"（{rv.get('learn_days', 0)} 天有值）",
+            f"- {rv.get('note', '')}",
+        ]
     return L
 
 

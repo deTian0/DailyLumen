@@ -20,6 +20,11 @@ vi.mock('../lib/api', () => ({
       categories: [{ category: '社交', minutes: 90, share_pct: 50 }],
       top_apps: [{ app_name: '微信', minutes: 90 }],
       correlate_sleep: { label: '应用合计 ↔ 睡眠', n: 2, sufficient: false, min_samples: 10 },
+      reading_vs_learn: {
+        reading_category_minutes: 50,
+        learn_h_sum: 2,
+        note: '阅读类为手机 app_usage 分类合计；本块只展示，不改评分口径。',
+      },
     })),
     chartJson: vi.fn(async () => ({
       dates: ['2099-01-01'],
@@ -37,5 +42,7 @@ describe('Analytics phone structure', () => {
     expect(await screen.findByText('手机使用结构')).toBeTruthy()
     expect(await screen.findByText('微信')).toBeTruthy()
     expect(screen.getByText(/样本不足/)).toBeTruthy()
+    expect(await screen.findByTestId('reading-vs-learn')).toBeTruthy()
+    expect(screen.getByText(/不改评分口径/)).toBeTruthy()
   })
 })
