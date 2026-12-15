@@ -450,7 +450,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P9.5 健康检查脚本**(L5):`scripts/health_check.py` 汇总 ruff/mypy/覆盖率/依赖漏洞/包体积。前置:无。 (a28cfbc)
 
 ## B11. 发版
-- [x] **P10.1 G1/G2/G3**:走查、冷启动演练、升版本。前置:B4、B5 完成。（G1/G2/G4 完成；G3 bump `f4217d4` + tag/push `v1.111.0` 完成）
+- [x] **P10.1 G1/G2/G3**:走查、冷启动演练、升版本。前置:B4、B5 完成。（G1/G2/G4 完成；G3 bump `f4217d4` + tag/push `v1.111.0` 完成；v1.112.0 bump `d2ee491` 未打 tag）
 
 ## B12. 推荐提交顺序(依赖已排好)
 ```
