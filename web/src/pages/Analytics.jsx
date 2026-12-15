@@ -74,6 +74,68 @@ function ChartView({ kind, label, rangeDays }) {
   )
 }
 
+function PhoneStructureView({ days }) {
+  const { theme } = useTheme()
+  const data = useAsync(
+    (signal) => api.phoneStructure({ days }, { signal }),
+    [days],
+  )
+  const option = useMemo(() => {
+    const cats = data.data?.categories || []
+    if (!cats.length) return null
+    const isDark = theme === 'dark'
+    return {
+      backgroundColor: 'transparent',
+      tooltip: { trigger: 'item', formatter: '{b}: {c} 分钟 ({d}%)' },
+      legend: {
+        orient: 'vertical',
+        left: 'left',
+        textStyle: { color: isDark ? '#ddd' : '#333' },
+      },
+      series: [{
+        type: 'pie',
+        radius: ['35%', '65%'],
+        data: cats.map((c) => ({ name: c.category, value: c.minutes })),
+        label: { color: isDark ? '#ddd' : '#333' },
+      }],
+    }
+  }, [data.data, theme])
+
+  if (data.error) {
+    return <ErrorBox error={data.error} onRetry={data.reload} />
+  }
+  if (!data.data) return <Loading label="加载手机使用结构…" />
+  if (!(data.data.categories || []).length) {
+    return <p className="muted">近 {days} 天尚无 app_usage 明细（可用 screen-apps 导入）。</p>
+  }
+  const tops = data.data.top_apps || []
+  const corr = data.data.correlate_sleep || {}
+  return (
+    <>
+      <div className="chart-well" style={{ minHeight: 260 }}>
+        {option && (
+          <EChart option={option} kind="phone-structure" ariaLabel="手机使用类别占比" />
+        )}
+      </div>
+      <ul className="task-list" aria-label="Top 应用">
+        {tops.map((a) => (
+          <li key={a.app_name} className="task">
+            <div className="task-body">
+              <div className="title">{a.app_name}</div>
+              <div className="sub">{a.minutes} 分钟</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">
+        {corr.sufficient
+          ? `${corr.label}: n=${corr.n} · r=${corr.r}（${corr.strength}）· 相关≠因果`
+          : `${corr.label || '应用合计 ↔ 睡眠'}: n=${corr.n ?? 0} 样本不足，仅作观察`}
+      </p>
+    </>
+  )
+}
+
 export default function Analytics({ toast }) {
   const [kind, setKind] = useState('trends')
   const [rangeDays, setRangeDays] = useState(30)
@@ -182,6 +244,13 @@ export default function Analytics({ toast }) {
           <p className="chart-hint">默认只显示前两条主系列；点图例可开关其余维度。</p>
         )}
         <ChartView kind={kind} label={CHARTS.find((c) => c.id === kind).label} rangeDays={rangeDays} />
+      </Card>
+
+      <Card
+        title="手机使用结构"
+        meta={`近 ${rangeDays || 30} 天 · app_usage`}
+      >
+        <PhoneStructureView days={rangeDays || 30} />
       </Card>
 
       <Card title="跨维滞后相关（lag 0–3 天）" meta={corr.data?.data?.disclaimer || '相关≠因果'}>

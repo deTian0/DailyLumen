@@ -198,6 +198,24 @@ def fuse(conn, month: int | None = None) -> dict[str, Any]:
     return {"active": has_active_fuse(res), "text": render(res), "result": res}
 
 
+def phone_structure(
+    conn,
+    *,
+    days: int = 30,
+    end: str | None = None,
+) -> dict[str, Any]:
+    """近 N 天手机使用结构（类别占比 / Top N / 睡眠相关观察）。"""
+    from datetime import date as _date
+
+    from ..reports.phone_structure import collect_phone_structure, last_n_days_span
+
+    end_s = end or conn.execute("SELECT MAX(date) FROM daily_reviews").fetchone()[0]
+    if not end_s:
+        end_s = _date.today().isoformat()
+    start, end_s = last_n_days_span(str(end_s), days=max(1, int(days)))
+    return collect_phone_structure(conn, start, end_s)
+
+
 def chart_svg(conn, kind: str) -> str:
     """= ``chart --type KIND --stdout`` 的单图 SVG（默认图 ``trends``）。"""
     from ..reports import chart
