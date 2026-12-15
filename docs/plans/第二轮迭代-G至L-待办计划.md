@@ -422,7 +422,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P4.8 `reports/data_completeness.py` + Doctor 视图**(I2.8):近 14 天各指标来源与缺失日;`doctor --brief` 摘要一行。前置:P1.2。 (`ea6bdd6`)
 
 ## B6. 屏幕使用明细(I3)
-- [x] **P5.1 `screen_apps` 提取与落库**:`vision_intake` 的 `screen-apps` 分支 → `Record` 之外携带应用行;经 `app_usage_repo` 写入;校验"各应用之和 ≤ 总时长";`partial` 不覆盖完整数据。前置:P1.3、P3.4。
+- [x] **P5.1 `screen_apps` 提取与落库**:`vision_intake` 的 `screen-apps` 分支 → `Record` 之外携带应用行;经 `app_usage_repo` 写入;校验"各应用之和 ≤ 总时长";`partial` 不覆盖完整数据。前置:P1.3、P3.4。 (`1aebaf5`)
 - [ ] **P5.2 `reports/phone_structure.py`**(I3.3):类别占比、Top N 趋势;接入周/月报与 `correlate`(沿用样本门槛)。前置:P5.1、P0.7。
 - [ ] **P5.3 Web:Analytics 手机使用结构图**(echarts 按需引入,守住 E4 的包体积预算)。前置:P5.2。
 - [ ] **P5.4(可选)** 与微信读书时长并列展示(I3.4),不改评分口径。前置:P5.2。
