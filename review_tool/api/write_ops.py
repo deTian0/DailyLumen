@@ -40,6 +40,7 @@ from .writes.drafts import (
     plan_promise_draft,
     plan_three_things_draft,
 )
+from .writes.experiments import plan_experiment_adopt, plan_minimal_plan_adopt
 from .writes.habits import plan_habits_sync
 from .writes.import_files import plan_import_files
 from .writes.ingest import plan_ingest
@@ -69,8 +70,9 @@ __all__ = [
     "confirm_intake_preview", "inbox_image", "intake_preview", "list_inbox", "plan_ai_draft",
     "plan_clickup_habit", "plan_clickup_pull",
     "plan_finalize",
-    "plan_daily_pull", "plan_habits_sync", "plan_improve_draft", "plan_inbox_archive",
-    "plan_import_files",
+    "plan_daily_pull", "plan_experiment_adopt", "plan_habits_sync", "plan_improve_draft",
+    "plan_inbox_archive",
+    "plan_import_files", "plan_minimal_plan_adopt",
     "plan_ingest",
     "plan_keepstrong_sync",
     "plan_ks_create_template",

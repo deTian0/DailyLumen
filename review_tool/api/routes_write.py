@@ -151,6 +151,18 @@ class DraftIn(BaseModel):
     date: str | None = None
 
 
+class ExperimentAdoptIn(BaseModel):
+    proposal: dict[str, Any]
+    activate: bool = False
+    date: str | None = None
+
+
+class MinimalPlanAdoptIn(BaseModel):
+    goals: list[dict[str, Any]]
+    reasons: list[str] | None = None
+    date: str | None = None
+
+
 class ImportFilesIn(BaseModel):
     import_dir: str | None = None
 
@@ -256,6 +268,19 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
     def plan_improve(body: DraftIn) -> dict[str, Any]:
         with readonly(db_path) as conn:
             return wo.plan_improve_draft(store, day=body.date, conn=conn)
+
+    # P7.4：采纳实验 / 最小目标集
+    @router.post("/experiment-adopt/plan", response_model=PlanOut)
+    def plan_experiment(body: ExperimentAdoptIn) -> dict[str, Any]:
+        return wo.plan_experiment_adopt(
+            store, body.proposal, activate=body.activate, day=body.date,
+        )
+
+    @router.post("/minimal-plan-adopt/plan", response_model=PlanOut)
+    def plan_minimal(body: MinimalPlanAdoptIn) -> dict[str, Any]:
+        return wo.plan_minimal_plan_adopt(
+            store, body.goals, day=body.date, reasons=body.reasons,
+        )
 
     # W17：练练写回（写回不落库；预览零网络写，确认才 POST）
     @router.post("/ks-set-weight/plan", response_model=PlanOut)
