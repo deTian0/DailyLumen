@@ -54,7 +54,7 @@ class TestMigration016Steps(unittest.TestCase):
         return conn
 
     def test_registry_has_016(self):
-        self.assertEqual(SCHEMA_VERSION, 16)
+        self.assertGreaterEqual(SCHEMA_VERSION, 16)
         names = {m.name for m in MIGRATIONS}
         self.assertIn("016_steps", names)
         self.assertIn("steps", COLUMNS)
@@ -64,10 +64,10 @@ class TestMigration016Steps(unittest.TestCase):
         before_cols = {r[1] for r in conn.execute("PRAGMA table_info(daily_reviews)")}
         self.assertNotIn("steps", before_cols)
         summary = migrate(conn)
-        self.assertEqual(summary["version_after"], 16)
+        self.assertGreaterEqual(summary["version_after"], 16)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(daily_reviews)")}
         self.assertIn("steps", cols)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 16)
+        self.assertGreaterEqual(conn.execute("PRAGMA user_version").fetchone()[0], 16)
         self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         row = conn.execute(
             "SELECT sleep_h, steps FROM daily_reviews WHERE date='2026-12-10'"
@@ -80,7 +80,7 @@ class TestMigration016Steps(unittest.TestCase):
         conn = self._conn()
         migrate(conn)
         s2 = migrate(conn)
-        self.assertEqual(s2["version_after"], 16)
+        self.assertGreaterEqual(s2["version_after"], 16)
         upsert(conn, {
             "date": "2026-12-10",
             "steps": 12345,
@@ -97,7 +97,7 @@ class TestMigration016Steps(unittest.TestCase):
         conn = init_db(fresh)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(daily_reviews)")}
         self.assertIn("steps", cols)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 16)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         conn.close()
 
 

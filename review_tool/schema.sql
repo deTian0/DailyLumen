@@ -299,3 +299,20 @@ CREATE TABLE IF NOT EXISTS app_usage (
         CHECK (is_partial IN (0, 1)),
     PRIMARY KEY (date, app_name, source_kind)
 );
+
+-- 行为实验（v17 / H1）：DB 权威；用户确认后才 active，不自动生效；不复用 promises
+CREATE TABLE IF NOT EXISTS experiments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    title         TEXT NOT NULL,
+    metric        TEXT NOT NULL,
+    target        REAL,
+    direction     TEXT NOT NULL
+        CHECK (direction IN ('up', 'down', 'reach')),
+    start_date    TEXT NOT NULL,
+    end_date      TEXT NOT NULL,
+    status        TEXT NOT NULL
+        CHECK (status IN ('proposed', 'active', 'done', 'cancelled')),
+    result_json   TEXT,
+    created_at    TEXT NOT NULL,
+    confirmed_at  TEXT
+);

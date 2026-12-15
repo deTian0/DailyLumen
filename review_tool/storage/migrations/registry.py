@@ -51,6 +51,7 @@ MIGRATIONS: tuple[MigrationSpec, ...] = (
     MigrationSpec(14, "014_import_log", "新增 import_log 导入文件去重日志"),
     MigrationSpec(15, "015_app_usage", "新增 app_usage 按应用屏幕使用明细表"),
     MigrationSpec(16, "016_steps", "daily_reviews 新增 steps 步数列"),
+    MigrationSpec(17, "017_experiments", "新增 experiments 行为实验表"),
 )
 
 

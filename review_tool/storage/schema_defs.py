@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
@@ -345,4 +345,29 @@ CREATE TABLE IF NOT EXISTS app_usage (
 
 APP_USAGE_COLUMNS = [
     "date", "app_name", "minutes", "category", "source_kind", "is_partial",
+]
+
+# --- v17：下周实验（H1；DB 权威，不复用 promises） -----------------------
+_EXPERIMENTS_DDL = """
+CREATE TABLE IF NOT EXISTS experiments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    title         TEXT NOT NULL,
+    metric        TEXT NOT NULL,
+    target        REAL,
+    direction     TEXT NOT NULL
+        CHECK (direction IN ('up', 'down', 'reach')),
+    start_date    TEXT NOT NULL,
+    end_date      TEXT NOT NULL,
+    status        TEXT NOT NULL
+        CHECK (status IN ('proposed', 'active', 'done', 'cancelled')),
+    result_json   TEXT,
+    created_at    TEXT NOT NULL,
+    confirmed_at  TEXT
+)
+"""
+
+EXPERIMENTS_COLUMNS = [
+    "id", "title", "metric", "target", "direction",
+    "start_date", "end_date", "status", "result_json",
+    "created_at", "confirmed_at",
 ]

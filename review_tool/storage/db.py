@@ -27,6 +27,7 @@ from .schema_defs import (
     _BODY_METRICS_DDL,
     _CLICKUP_DONE_DDL,
     _DATA_SOURCES_DDL,
+    _EXPERIMENTS_DDL,
     _HABIT_LOGS_DDL,
     _IMPORT_LOG_DDL,
     _INDEXES,
@@ -316,6 +317,14 @@ def _migrate_app_usage(conn: sqlite3.Connection) -> bool:
     return True
 
 
+def _migrate_experiments(conn: sqlite3.Connection) -> bool:
+    """v16 → v17：建 ``experiments``（幂等）。"""
+    if "experiments" in _table_names(conn):
+        return False
+    conn.execute(_EXPERIMENTS_DDL)
+    return True
+
+
 def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     """执行全部增量迁移（幂等）。返回本次迁移动作摘要。
 
@@ -348,6 +357,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             "data_sources_created": False,
             "import_log_created": False,
             "app_usage_created": False,
+            "experiments_created": False,
         }
     _migrate_daily_reviews(conn)
     rebuilt = _migrate_exercise_src_check(conn)
@@ -364,6 +374,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     _migrate_data_sources(conn)
     _migrate_import_log(conn)
     _migrate_app_usage(conn)
+    _migrate_experiments(conn)
     body_created = "body_metrics" not in before_tables
     training_created = "training_sessions" not in before_tables
     habits_created = "habit_logs" not in before_tables
@@ -374,6 +385,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     data_sources_created = "data_sources" not in before_tables
     import_log_created = "import_log" not in before_tables
     app_usage_created = "app_usage" not in before_tables
+    experiments_created = "experiments" not in before_tables
     _create_indexes(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     if verbose:
@@ -404,6 +416,8 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             print("  import_log: 新建导入文件去重日志（v14）")
         if app_usage_created:
             print("  app_usage: 新建按应用屏幕使用明细表（v15）")
+        if experiments_created:
+            print("  experiments: 新建行为实验表（v17）")
     return {
         "version_before": version_before,
         "version_after": SCHEMA_VERSION,
@@ -419,6 +433,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
         "data_sources_created": data_sources_created,
         "import_log_created": import_log_created,
         "app_usage_created": app_usage_created,
+        "experiments_created": experiments_created,
     }
 
 
