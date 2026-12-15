@@ -431,7 +431,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P6.1** 饮食模板接入校验与预览:范围配置化(单餐热量、蛋白质上限);沿用现有 `DIET_FIELDS`;待样例到位再调。前置:P3.4。 (`57b0c01`)
 
 ## B8. 行为闭环(H)
-- [ ] **P7.1 `core/experiments.py`**:`recommend(signals, history)→≤3 个实验`、`evaluate(before, after, min_days)→有效/无明显变化/数据不足`;纯函数,测试含样本不足与方向相反情形。前置:无。
+- [x] **P7.1 `core/experiments.py`**:`recommend(signals, history)→≤3 个实验`、`evaluate(before, after, min_days)→有效/无明显变化/数据不足`;纯函数,测试含样本不足与方向相反情形。前置:无。
 - [ ] **P7.2 `storage/experiments_repo.py` + 迁移 008(或复用 promises)**。前置:P7.1、待决策。
 - [ ] **P7.3 `reports/week_experiments.py`** 接入周报草稿(C1);草稿标注"待确认",不覆盖正式总结。前置:P7.1–P7.2。
 - [ ] **P7.4 `core/minimal_plan.py` + `core/habit_advice.py`**(H3/H4)及 API `writes/experiments.py`(采纳动作)。前置:P7.1。
