@@ -5,8 +5,8 @@ import os
 import tempfile
 import unittest
 
-from review_tool.storage.db import open_search_db
 from review_tool.storage import search_index as si
+from review_tool.storage.db import open_search_db
 
 
 class TestSearchIndex(unittest.TestCase):

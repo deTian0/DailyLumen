@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from review_tool.storage.db import SCHEMA_VERSION, COLUMNS, init_db, migrate, upsert
+from review_tool.storage.db import COLUMNS, SCHEMA_VERSION, init_db, migrate, upsert
 from review_tool.storage.migrations import MIGRATIONS
 
 

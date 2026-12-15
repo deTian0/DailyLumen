@@ -38,6 +38,21 @@ python -m unittest discover -s tests -t .
 ruff check
 ```
 
+季度 / Dependabot 升级后可再跑健康检查汇总：
+
+```bash
+python scripts/health_check.py            # ruff + pytest collect + web/dist 体积等
+python scripts/health_check.py --skip-audit
+```
+
+### 依赖升级 / 健康检查清单
+
+1. 读 Dependabot / 升级 PR 的 changelog，确认 pydantic / fastapi / 测试栈无破坏性变更。
+2. `uv lock`（或等价）后跑 `ruff check` + 全量 `pytest`；Web 依赖则 `cd web && npm ci && npm test && npm run build`。
+3. 跑 `python scripts/health_check.py`；`pip-audit` / `mypy` 为软项，缺失可跳过。
+4. 确认 `web/dist` 首屏 chunk 未明显膨胀；隐私自查：`git diff` 无 `local/` 真值。
+5. 更新 `docs/设计说明.md` 变更日志（若行为有感）。
+
 Web 相关另见 README「Web 生活管家面板」。
 
 ## PR 建议
