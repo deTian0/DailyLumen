@@ -4,7 +4,12 @@ from __future__ import annotations
 import unittest
 
 from review_tool.core.records import Record, SourceKind
-from review_tool.core.vision_templates import MI_SLEEP_DAY, SCREEN_TIME_APP_LIST, SCREEN_TIME_DAY
+from review_tool.core.vision_templates import (
+    DIET_DAY,
+    MI_SLEEP_DAY,
+    SCREEN_TIME_APP_LIST,
+    SCREEN_TIME_DAY,
+)
 from review_tool.core.vision_validate import Level, validate_records
 
 
@@ -159,6 +164,22 @@ class TestValidateScreen(unittest.TestCase):
         )
         self.assertEqual(report.level, Level.WARN)
         self.assertIn("conflict_existing", report.codes())
+
+
+class TestValidateDietSoftRange(unittest.TestCase):
+    def test_protein_soft_high(self):
+        recs = [
+            _r("date", "2026-12-11"),
+            _r("diet_kcal", 2000.0, unit="kcal"),
+            _r("protein_g", 300.0, unit="g"),
+        ]
+        report = validate_records(
+            recs, DIET_DAY,
+            shot_date="2026-12-11", today="2026-12-14",
+            page_kind="diet",
+        )
+        self.assertEqual(report.level, Level.WARN)
+        self.assertIn("diet_range_soft_high", report.codes())
 
 
 if __name__ == "__main__":

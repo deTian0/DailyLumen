@@ -435,6 +435,15 @@ DIET_TARGET_KCAL = (
     + float(_MACROS.get("fat_g", 0)) * 9
 ) or None
 
+# P6.1：饮食截图校验软范围（配置化；越界 WARN，硬 reject 仍走模板 min/max）
+# 待真实饮食 App 样例到位后再微调；仓库不写死个人习惯。
+DIET_VISION_RANGES: dict[str, dict[str, float]] = {
+    "diet_kcal": {"warn_low": 800.0, "warn_high": 4500.0},
+    "protein_g": {"warn_low": 20.0, "warn_high": 250.0},
+    "carbs_g": {"warn_low": 0.0, "warn_high": 600.0},
+    "fat_g": {"warn_low": 0.0, "warn_high": 200.0},
+}
+
 SCORE_THRESHOLDS: ScoreThresholdsConfig = {
     # ===== 时长三维：锚点插值 =====
     # 每项 = [(小时, 分值), ...]，区间内线性插值，两端封顶。

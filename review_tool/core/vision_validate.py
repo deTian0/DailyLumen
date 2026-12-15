@@ -197,6 +197,35 @@ def validate_records(
                     message=f"清醒次数为 {int(cnt)} 但图例无「清醒」",
                 ))
 
+    # P6.1：饮食软范围（配置化 WARN；模板硬范围仍 reject）
+    if kind in {"diet"}:
+        try:
+            from ..config import DIET_VISION_RANGES
+        except ImportError:  # pragma: no cover
+            DIET_VISION_RANGES = {}
+        for field_name, bounds in (DIET_VISION_RANGES or {}).items():
+            if field_name not in by:
+                continue
+            num = _as_float(by[field_name].value)
+            if num is None:
+                continue
+            low = bounds.get("warn_low")
+            high = bounds.get("warn_high")
+            if low is not None and num < float(low):
+                findings.append(Finding(
+                    field=field_name,
+                    level=Level.WARN,
+                    code="diet_range_soft_low",
+                    message=f"{field_name}={num} 低于建议下限 {low}（软提示）",
+                ))
+            if high is not None and num > float(high):
+                findings.append(Finding(
+                    field=field_name,
+                    level=Level.WARN,
+                    code="diet_range_soft_high",
+                    message=f"{field_name}={num} 高于建议上限 {high}（软提示）",
+                ))
+
     # 睡眠日期不晚于截图日
     sleep_date = None
     if "date" in by:
