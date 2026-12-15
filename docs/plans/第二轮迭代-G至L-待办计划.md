@@ -440,7 +440,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 ## B9. 智能与检索(J)
 - [x] **P8.1 `core/missing_fields.py` + `MissingFieldsCard.jsx`**(J1):由 `data_completeness` 驱动,不推送、只展示。前置:P4.8。 (`a836784`)
 - [x] **P8.2 `storage/search_index.py` + `pipeline/search_index.py` + `reports/search.py` + CLI `search` + `Search.jsx`**(J2):索引在 `local/search.db`,可重建;测试中文分词与日期过滤(FTS5 `unicode61`/`trigram` 择优并在文档说明)。前置:无。 (`e5729e0`)
-- [ ] **P8.3 `reports/themes.py`**(J3):关键词频 + 时间窗口,输出 Top N 卡点;LLM 润色可选且走统一接入层。前置:P8.2。
+- [x] **P8.3 `reports/themes.py`**(J3):关键词频 + 时间窗口,输出 Top N 卡点;LLM 润色可选且走统一接入层。前置:P8.2。 (`b23f1b7`)
 
 ## B10. 隐私与长期维护(L)
 - [ ] **P9.1 Web `PayloadPreviewModal.jsx` + API payload 预览接口**:发送前展示脱敏后内容并确认。前置:P2.3。
