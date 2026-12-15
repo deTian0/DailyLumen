@@ -8,6 +8,7 @@
 - ``writes/review_md``  AI 草稿写入 / 定稿（只写 md）
 - ``writes/clickup``    建任务 / 改状态 / 批量 / clickup-pull 快照 / clickup-habit 代勾（B15）
 - ``writes/ingest``     ingest 单文件（路径白名单、写前备份、写后回读）
+- ``writes/import_files`` 导入目录扫描预览 / 确认写入（P4.6）
 - ``writes/vision``     读图 → 数据块、收件箱归档 / 缩略图
 - ``writes/keepstrong`` 练练写回（W17：设重量 / 记体征 / 排课 / 模板 / 计划命令；写回不落库）
 - ``writes/keepstrong_sync`` 练练 → 复盘 md（D1：``keepstrong --write`` 同源；不写库）
@@ -40,6 +41,7 @@ from .writes.drafts import (
     plan_three_things_draft,
 )
 from .writes.habits import plan_habits_sync
+from .writes.import_files import plan_import_files
 from .writes.ingest import plan_ingest
 from .writes.keepstrong import (
     plan_ks_create_template,
@@ -68,6 +70,7 @@ __all__ = [
     "plan_clickup_habit", "plan_clickup_pull",
     "plan_finalize",
     "plan_daily_pull", "plan_habits_sync", "plan_improve_draft", "plan_inbox_archive",
+    "plan_import_files",
     "plan_ingest",
     "plan_keepstrong_sync",
     "plan_ks_create_template",

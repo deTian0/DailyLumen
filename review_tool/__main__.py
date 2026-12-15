@@ -148,6 +148,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "inbox-archive": (
         _lazy(".pipeline.inbox_archive"),
         "inbox-archive --date D --file PATH [--file ...] [--write] [--dry-run]"),
+    "import": (
+        _lazy(".pipeline.import_cmd"),
+        "import [--dir DIR] [--yes] [--dry-run] [--watch] [--json] [--db PATH]"),
     "import-history": (
         _lazy(".pipeline.import_history"), "import-history [--check] [--src DIR]"),
     "clickup": (
@@ -279,7 +282,7 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("采集与同步", (
         "clickup", "clickup-fillin", "clickup-push", "clickup-habit",
         "clickup-task", "clickup-pull", "clickup-done", "keepstrong",
-        "promise-draft", "three-things-draft", "improve-draft", "mirror",
+        "import", "promise-draft", "three-things-draft", "improve-draft", "mirror",
     )),
     ("复盘与分析", (
         "week", "week-done", "month", "review-quarter", "review-year",

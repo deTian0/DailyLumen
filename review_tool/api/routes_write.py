@@ -8,7 +8,8 @@
    clickup-habit（B15，代勾「练练健身」习惯，不写 habit_logs）·
    keepstrong-sync（D1，练练 → 复盘 md，不写库；≠ ks_* App 写回）·
    daily-pull（D6，夜间采集拉齐 = CLI --apply；会打网写库）·
-   promise-draft / three-things-draft / improve-draft（E1 / FR-K3，候选草稿落收件箱，不入库）；
+   promise-draft / three-things-draft / improve-draft（E1 / FR-K3，候选草稿落收件箱，不入库）·
+   import-files（P4.6，扫描 local/import 预览/确认写入 md + data_sources）；
    ``GET /api/write/inbox`` 只读列收件箱图片
 2. ``POST /api/write/confirm``（JSON ``{"token": ...}``）→ 执行预览过的内容，写后回读校验
 
@@ -150,6 +151,10 @@ class DraftIn(BaseModel):
     date: str | None = None
 
 
+class ImportFilesIn(BaseModel):
+    import_dir: str | None = None
+
+
 def build_router(*, db_path: str | None = None, fetch=None, env=None, client=None,
                  mode: str | None = None, backup_dir: str | None = None,
                  tokens: wo.TokenStore | None = None, cu_client=None,
@@ -188,6 +193,13 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
     def plan_ingest(body: IngestIn) -> dict[str, Any]:
         return wo.plan_ingest(store, path=body.path, day=body.date,
                               allow_ai_draft=body.allow_ai_draft)
+
+    # P4.6：导入通道（扫描 import 目录 → 预览 → confirm 写 md + data_sources）
+    @router.post("/import-files/plan", response_model=PlanOut)
+    def plan_import_files(body: ImportFilesIn) -> dict[str, Any]:
+        return wo.plan_import_files(
+            store, import_dir=body.import_dir, db_path=db_path,
+        )
 
     # W11 / FR-I2：读图日流程（vision → 写 md 数据块）+ 收件箱归档；clickup-pull 快照
     @router.get("/inbox")

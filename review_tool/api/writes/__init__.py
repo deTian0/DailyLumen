@@ -4,6 +4,7 @@ from . import (  # noqa: F401  （导入即登记）
     daily_pull,
     drafts,
     habits,
+    import_files,
     ingest,
     keepstrong,
     keepstrong_sync,
