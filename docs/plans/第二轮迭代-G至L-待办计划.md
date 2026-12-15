@@ -425,7 +425,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P5.1 `screen_apps` 提取与落库**:`vision_intake` 的 `screen-apps` 分支 → `Record` 之外携带应用行;经 `app_usage_repo` 写入;校验"各应用之和 ≤ 总时长";`partial` 不覆盖完整数据。前置:P1.3、P3.4。 (`1aebaf5`)
 - [x] **P5.2 `reports/phone_structure.py`**(I3.3):类别占比、Top N 趋势;接入周/月报与 `correlate`(沿用样本门槛)。前置:P5.1、P0.7。 (`dbfea51`)
 - [x] **P5.3 Web:Analytics 手机使用结构图**(echarts 按需引入,守住 E4 的包体积预算)。前置:P5.2。 (`c6ce53c`)
-- [x] **P5.4(可选)** 与微信读书时长并列展示(I3.4),不改评分口径。前置:P5.2。 () — 阅读类 app_usage vs learn_h 展示；Weread 无日分钟。
+- [x] **P5.4(可选)** 与微信读书时长并列展示(I3.4),不改评分口径。前置:P5.2。 (`83708de`) — 阅读类 app_usage vs learn_h 展示；Weread 无日分钟。
 
 ## B7. 饮食(I4)
 - [x] **P6.1** 饮食模板接入校验与预览:范围配置化(单餐热量、蛋白质上限);沿用现有 `DIET_FIELDS`;待样例到位再调。前置:P3.4。 (`57b0c01`)
