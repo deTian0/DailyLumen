@@ -7,18 +7,31 @@
 
 CSV 使用 ``utf-8-sig`` 编码，可直接被 Excel 打开不乱码；
 personal_tracks 同时导出**明细**（每日每项）与**按规范项聚合的依从率**。
+另含 data_sources / app_usage / experiments（表存在时）；导出示敏感信息提示。
 """
 from __future__ import annotations
 
 import csv
 import json
 import os
+import sqlite3
 import sys
 
 from ..config import EXPORT_DIR
 from ..storage.db import COLUMNS, init_db
 
 DEFAULT_OUT_DIR = EXPORT_DIR
+
+SENSITIVE_BANNER = (
+    "⚠ 导出内容可能含个人健康/习惯/承诺等敏感信息；"
+    "请勿提交到公开仓库或发给第三方模型原文。"
+)
+
+_OPTIONAL_TABLES: tuple[tuple[str, str], ...] = (
+    ("data_sources", "SELECT * FROM data_sources ORDER BY date, field, id"),
+    ("app_usage", "SELECT * FROM app_usage ORDER BY date, app_name"),
+    ("experiments", "SELECT * FROM experiments ORDER BY id"),
+)
 
 
 def _daily_rows(conn) -> list[dict]:
@@ -57,27 +70,66 @@ def _adherence(conn) -> list[dict]:
     return out
 
 
+def _table_exists(conn, name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (name,),
+    ).fetchone()
+    return row is not None
+
+
+def _optional_tables(conn) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for name, sql in _OPTIONAL_TABLES:
+        if not _table_exists(conn, name):
+            continue
+        try:
+            out[name] = [dict(r) for r in conn.execute(sql)]
+        except sqlite3.Error:
+            out[name] = []
+    return out
+
+
 def _write_csv(path: str, rows: list[dict], columns: list[str]) -> None:
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=columns)
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
+
+
+def _schema_note() -> dict:
+    return {
+        "doc": "docs/export-schema.md",
+        "tables": [
+            "daily_reviews", "personal_tracks", "adherence",
+            "data_sources", "app_usage", "experiments",
+        ],
+        "note": "字段以当前库 schema 为准；可选表缺席时跳过。",
+    }
 
 
 def export(db_path: str | None = None, fmt: str = "csv",
            out_dir: str | None = None, *, to_stdout: bool = False) -> list[str]:
     """执行导出，返回写出的文件路径列表（stdout 模式返回空列表）。"""
+    print(SENSITIVE_BANNER, file=sys.stderr)
     conn = init_db(db_path)
     try:
         daily = _daily_rows(conn)
         tracks = _track_rows(conn)
         adherence = _adherence(conn)
+        optional = _optional_tables(conn)
     finally:
         conn.close()
 
+    payload = {
+        "daily_reviews": daily,
+        "personal_tracks": tracks,
+        "adherence": adherence,
+        **optional,
+        "_schema": _schema_note(),
+    }
+
     if to_stdout:
-        payload = {"daily_reviews": daily, "personal_tracks": tracks,
-                   "adherence": adherence}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return []
 
@@ -88,11 +140,7 @@ def export(db_path: str | None = None, fmt: str = "csv",
     if fmt == "json":
         path = os.path.join(out_dir, "dailylumen.json")
         with open(path, "w", encoding="utf-8") as f:
-            json.dump(
-                {"daily_reviews": daily, "personal_tracks": tracks,
-                 "adherence": adherence},
-                f, ensure_ascii=False, indent=2,
-            )
+            json.dump(payload, f, ensure_ascii=False, indent=2)
         written.append(path)
         return written
 
@@ -109,11 +157,30 @@ def export(db_path: str | None = None, fmt: str = "csv",
         path = os.path.join(out_dir, name)
         _write_csv(path, rows, cols)
         written.append(path)
+
+    for tname, rows in optional.items():
+        cols = list(rows[0].keys()) if rows else []
+        if not cols:
+            # 空表仍写表头：用 PRAGMA 不可用时跳过空无列
+            continue
+        path = os.path.join(out_dir, f"{tname}.csv")
+        _write_csv(path, rows, cols)
+        written.append(path)
+
+    schema_path = os.path.join(out_dir, "_schema.json")
+    with open(schema_path, "w", encoding="utf-8") as f:
+        json.dump(_schema_note(), f, ensure_ascii=False, indent=2)
+    written.append(schema_path)
     return written
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
+    if any(a in ("-h", "--help") for a in argv):
+        print("用法: python -m review_tool export [--format csv|json] [--out DIR] [--stdout]")
+        print(SENSITIVE_BANNER)
+        print("详见 docs/export-schema.md")
+        return 0
     fmt = "csv"
     if "--format" in argv:
         i = argv.index("--format")

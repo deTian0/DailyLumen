@@ -39,8 +39,10 @@ class TestCsvExport(_Fixture):
     def test_writes_three_files(self):
         written = export(db_path=self.db, fmt="csv", out_dir=self.out)
         names = sorted(os.path.basename(p) for p in written)
-        self.assertEqual(names, ["adherence.csv", "daily_reviews.csv",
-                                 "personal_tracks.csv"])
+        self.assertIn("adherence.csv", names)
+        self.assertIn("daily_reviews.csv", names)
+        self.assertIn("personal_tracks.csv", names)
+        self.assertIn("_schema.json", names)
 
     def test_daily_rows(self):
         export(db_path=self.db, out_dir=self.out)
