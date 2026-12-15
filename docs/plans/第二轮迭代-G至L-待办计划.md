@@ -438,7 +438,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P7.5 Web:`ExperimentCard.jsx`** 挂载到 Today。前置:P7.3–P7.4。 (`96edda5`)
 
 ## B9. 智能与检索(J)
-- [x] **P8.1 `core/missing_fields.py` + `MissingFieldsCard.jsx`**(J1):由 `data_completeness` 驱动,不推送、只展示。前置:P4.8。 (`PENDING`)
+- [x] **P8.1 `core/missing_fields.py` + `MissingFieldsCard.jsx`**(J1):由 `data_completeness` 驱动,不推送、只展示。前置:P4.8。 (`a836784`)
 - [ ] **P8.2 `storage/search_index.py` + `pipeline/search_index.py` + `reports/search.py` + CLI `search` + `Search.jsx`**(J2):索引在 `local/search.db`,可重建;测试中文分词与日期过滤(FTS5 `unicode61`/`trigram` 择优并在文档说明)。前置:无。
 - [ ] **P8.3 `reports/themes.py`**(J3):关键词频 + 时间窗口,输出 Top N 卡点;LLM 润色可选且走统一接入层。前置:P8.2。
 
