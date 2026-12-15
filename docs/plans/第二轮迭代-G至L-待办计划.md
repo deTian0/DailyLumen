@@ -418,7 +418,7 @@ CLI(`__main__.py` 的 `ROUTES` 新增):`import [--watch] [--dir] [--yes] [--dry-
 - [x] **P4.4 `pipeline/import_dir.py`**。扫描 `local/import/`、计算文件哈希、查 `import_log` 去重、移动到 `processed/`/`failed/` 并写 `.error.txt`;`--watch` 用标准库轮询;测试:重复文件跳过、半写入文件(大小变化中)延后处理、权限错误不崩溃。前置:P4.1、P1.2。 (`0419d93`)
 - [x] **P4.5 `pipeline/import_apply.py`**(I2.4/I2.5)。Record 列表 → 校验(复用 P0.4,`shot_date` 用文件内日期)→ 与现有值按优先级合并 → 生成导入预览 → 确认后写 md 数据块 + `data_sources`;`--yes` 才跳过确认。前置:P4.4、P0.5、P3.1。 (`8835e0c`)
 - [x] **P4.6 CLI `import` 与 API `import_files`**:`__main__.py` 的 `ROUTES` 新增;`api/writes/import_files.py` 登记写操作;测试:`--dry-run`、`--yes`、冲突。前置:P4.5。 (`0e9a45d`)
-- [ ] **P4.7 Web:`ImportPanel.jsx`**。展示预览(新增/更新/冲突/跳过)并确认。前置:P4.6。
+- [x] **P4.7 Web:`ImportPanel.jsx`**。展示预览(新增/更新/冲突/跳过)并确认。前置:P4.6。
 - [ ] **P4.8 `reports/data_completeness.py` + Doctor 视图**(I2.8):近 14 天各指标来源与缺失日;`doctor --brief` 摘要一行。前置:P1.2。
 
 ## B6. 屏幕使用明细(I3)

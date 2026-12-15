@@ -5,6 +5,7 @@ import { hashQuery } from '../lib/route'
 import { Markdown } from '../lib/markdown'
 import { Card, CopyButton, DownloadButton, Empty, ErrorBox, Loading, Stat } from '../components/Common'
 import { WriteFlow } from '../components/WriteFlow'
+import { ImportPanel } from '../components/ImportPanel'
 import { VisionDay } from '../components/VisionDay'
 import { ReviewSteps } from '../components/ReviewSteps'
 
@@ -304,6 +305,11 @@ function CtxView({ toast, health }) {
         <VisionDay date={ctx.data.date} health={health} toast={toast} ai={ai.data}
           onWritten={() => { ctx.reload(); setIngestKick((k) => k + 1) }} />
       </Card>
+      <ImportPanel
+        health={health}
+        toast={toast}
+        onWritten={() => { ctx.reload(); setIngestKick((k) => k + 1) }}
+      />
       <Card title="写入与定稿" meta="只写复盘 md，不写库；入库另跑 ingest">
         <WriteFlow action="ai-draft" params={{ date: ctx.data.date }} health={health} toast={toast}
           title="写入「七-A AI 草稿」"
@@ -388,7 +394,7 @@ export default function Reports({ toast, health }) {
           <h1>复盘与报告</h1>
           <p className="subtitle">
             与 CLI week / month / ai-context 同源，数字现算 ·{' '}
-            {health?.readonly === false ? '写已开启：读图 / 草稿 / 定稿 / 入库均需预览后确认' : '只读'}
+            {health?.readonly === false ? '写已开启：读图 / 导入 / 草稿 / 定稿 / 入库均需预览后确认' : '只读'}
           </p>
         </div>
       </header>

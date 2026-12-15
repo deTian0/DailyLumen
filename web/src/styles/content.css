@@ -486,6 +486,9 @@
 .conflict-panel ul { margin: 4px 0 0; padding-left: 1.2em; }
 .intake-findings { margin: 8px 0 0; padding-left: 1.1em; }
 .intake-findings li { margin: 2px 0; }
+.import-bucket { margin: 6px 0; }
+.import-bucket > summary { cursor: pointer; font-weight: 600; }
+.import-file .task-list { margin-top: 4px; }
 
 /* B6：体检结构化卡片 */
 .doctor-banner {
