@@ -243,3 +243,41 @@ def estimate_wake_time(bedtime: str, sleep_h: float) -> str | None:
     start = datetime(2000, 1, 1, h, m)
     end = start + timedelta(hours=float(sleep_h))
     return f"{end.hour:02d}:{end.minute:02d}"
+
+
+def parse_app_usage_rows(raw: Any) -> list[dict[str, Any]]:
+    """把 ``app_usage`` 字段解析为 ``[{app_name, minutes}]``；坏行跳过。
+
+    接受 JSON 字符串或已是 list；分钟须为有限非负数字；空名跳过。
+    """
+    import json
+    import math
+
+    data = raw
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return []
+        try:
+            data = json.loads(s)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    if not isinstance(data, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in data:
+        if not isinstance(item, Mapping):
+            continue
+        name = str(item.get("app_name") or item.get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            minutes = float(item.get("minutes"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(minutes) or minutes < 0:
+            continue
+        if minutes > 1440:
+            minutes = 1440.0
+        out.append({"app_name": name, "minutes": round(minutes, 2)})
+    return out

@@ -76,7 +76,7 @@ KIND_FIELD_ALLOWLIST: dict[str, tuple[str, ...]] = {
     "screen": ("手机屏幕_h",),
     "mi-sleep": SLEEP_FIELDS + ("起床时间", "深睡比例", "清醒次数"),
     "screen-day": ("手机屏幕_h",),
-    "screen-apps": ("手机屏幕_h",),
+    "screen-apps": ("手机屏幕_h", "app_usage"),
 }
 
 
@@ -173,9 +173,12 @@ def infer_preview_kind(kind: str, fields: Mapping[str, Any]) -> str:
     has_sleep = bool(keys & {"睡眠时长_h", "sleep_h"})
     has_bedtime = bool(keys & {"入睡时间", "bedtime"})
     has_phone = bool(keys & {"手机屏幕_h", "phone_h"})
+    has_apps = bool(keys & {"app_usage"})
     has_diet = bool(keys & {"饮食热量_kcal", "diet_kcal", "碳水_g", "carbs_g"})
     if has_sleep and has_bedtime:
         return "mi-sleep"
+    if has_apps:
+        return "screen-apps"
     if has_phone and not has_diet:
         return "screen-day"
     if has_diet:
@@ -523,11 +526,38 @@ def run_vision_intake(
         if not os.path.isfile(path):
             _log_vision_run(**log_kw, ok=False, error_kind="file", error_summary=f"找不到复盘 md：{path}")
             raise FileNotFoundError(f"找不到复盘 md：{path}")
-        w = write_data_block_fields(path, clean)
+        # app_usage 不进 md 合同字段；仅 phone_h 等可写数据块
+        md_fields = {k: v for k, v in clean.items() if k != "app_usage"}
+        w = write_data_block_fields(path, md_fields)
         result["changed"] = w["changed"]
         if w["written"]:
             result.update({"written": True, "pending_review": True, "before_block": w["before_block"],
                            "after_block": w["after_block"], "diff_lines": w["diff_lines"]})
+        # P5.1：screen-apps 确认后写 app_usage（partial 不覆盖完整，由 repo 守卫）
+        app_rows = list(preview.get("app_rows") or [])
+        if preview_kind == "screen-apps" and app_rows:
+            from ..config import DB_PATH
+            from ..core.app_category import categorize
+            from ..storage.app_usage_repo import replace_app_usage
+            from ..storage.db import init_db
+            from .app_categories import load_app_category_mapping
+
+            mapping = load_app_category_mapping()
+            rows = [
+                {
+                    "app_name": r["app_name"],
+                    "minutes": r["minutes"],
+                    "category": categorize(r["app_name"], mapping),
+                    "is_partial": bool(r.get("is_partial", True)),
+                }
+                for r in app_rows
+            ]
+            conn = init_db(DB_PATH)
+            try:
+                result["app_usage"] = replace_app_usage(conn, day, rows, "screenshot")
+                conn.commit()
+            finally:
+                conn.close()
     _log_vision_run(
         **log_kw, ok=True, written=bool(result["written"]), changed=bool(result["changed"]),
         filled_fields=classification["filled"], missing_fields=classification["missing"][:20],

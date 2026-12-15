@@ -404,8 +404,9 @@ def confirm_intake_preview(
     preview_token: str,
     fields: dict[str, Any] | None = None,
     override_conflicts: list[str] | None = None,
+    db_path: str | None = None,
 ) -> dict[str, Any]:
-    """``POST /api/intake/confirm``：一次性消费 token，服务端重校验后写 md。"""
+    """``POST /api/intake/confirm``：一次性消费 token，服务端重校验后写 md（+ 可选 app_usage）。"""
     from ...core.vision_validate import Level
     from ...integrations.llm.stub import StubLLMProvider
     from ...pipeline.md_data_block import write_data_block_fields
@@ -470,27 +471,65 @@ def confirm_intake_preview(
     path = md_path(day)
     if not os.path.isfile(path):
         raise QueryError(404, "md_missing", f"找不到复盘 md：{path}")
-    if not write_fields:
+
+    app_usage_result: dict[str, Any] | None = None
+    app_rows = list(getattr(taken, "app_rows", None) or recheck.get("app_rows") or [])
+    if page_kind == "screen_apps" and app_rows and db_path:
+        from ...core.app_category import categorize
+        from ...pipeline.app_categories import load_app_category_mapping
+        from ...storage.app_usage_repo import replace_app_usage
+        from ...storage.db import init_db
+
+        mapping = load_app_category_mapping()
+        rows = [
+            {
+                "app_name": r["app_name"],
+                "minutes": r["minutes"],
+                "category": categorize(r["app_name"], mapping),
+                "is_partial": bool(r.get("is_partial", True)),
+            }
+            for r in app_rows
+        ]
+        conn = init_db(db_path)
+        try:
+            app_usage_result = replace_app_usage(conn, day, rows, "screenshot")
+            conn.commit()
+        finally:
+            conn.close()
+
+    if not write_fields and not (app_usage_result and app_usage_result.get("inserted")):
         return {
             "written": False, "changed": False, "day": day, "page_kind": page_kind,
             "level": recheck.get("level"), "fields": {},
             "diff_lines": [], "pending_review": False,
+            "app_usage": app_usage_result,
             "next": "无字段可写（可能全部与手填冲突且默认保留手填）",
         }
-    w = write_data_block_fields(path, write_fields)
+    w: dict[str, Any] = {"written": False, "changed": False, "diff_lines": []}
+    if write_fields:
+        w = write_data_block_fields(path, write_fields)
+    next_msg = (
+        f"数据块已写入 md（带待人审标记）；人审定稿后再入库：{ingest_cli(day)}"
+        if w.get("written") else "内容未变或无可写字段"
+    )
+    if app_usage_result:
+        next_msg += (
+            f"；app_usage inserted={app_usage_result.get('inserted', 0)} "
+            f"skipped={app_usage_result.get('skipped', 0)}"
+        )
     return {
-        "written": bool(w["written"]),
-        "changed": bool(w["changed"]),
+        "written": bool(w.get("written")) or bool(
+            app_usage_result and app_usage_result.get("inserted")
+        ),
+        "changed": bool(w.get("changed")),
         "day": day,
         "page_kind": page_kind,
         "level": recheck.get("level"),
         "fields": write_fields,
-        "diff_lines": w["diff_lines"],
-        "pending_review": bool(w["written"]),
-        "next": (
-            f"数据块已写入 md（带待人审标记）；人审定稿后再入库：{ingest_cli(day)}"
-            if w["written"] else "内容未变或无可写字段"
-        ),
+        "diff_lines": w.get("diff_lines") or [],
+        "pending_review": bool(w.get("written")),
+        "app_usage": app_usage_result,
+        "next": next_msg,
     }
 
 

@@ -12,7 +12,7 @@ from typing import Any
 
 from ..core.records import Record, SourceKind
 from ..core.source_priority import merge as merge_sources
-from ..core.vision_parse import normalize_model_json
+from ..core.vision_parse import normalize_model_json, parse_app_usage_rows
 from ..core.vision_templates import TemplateSpec, resolve_template
 from ..core.vision_validate import Finding, Level, ValidationReport, validate_records
 from ..integrations.llm.base import LLMProvider
@@ -51,6 +51,7 @@ class PreviewBundle:
     report: ValidationReport
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     raw_fields: dict[str, Any] = field(default_factory=dict)
+    app_rows: list[dict[str, Any]] = field(default_factory=list)
     consumed: bool = False
 
     def expired(self, now: float | None = None) -> bool:
@@ -153,6 +154,7 @@ def _store_bundle(
     report: ValidationReport,
     conflicts: list[dict[str, Any]] | None = None,
     raw_fields: dict[str, Any] | None = None,
+    app_rows: list[dict[str, Any]] | None = None,
     ttl_s: float,
 ) -> PreviewBundle:
     token = secrets.token_urlsafe(16)
@@ -167,6 +169,7 @@ def _store_bundle(
         report=report,
         conflicts=list(conflicts or []),
         raw_fields=dict(raw_fields or {}),
+        app_rows=list(app_rows or []),
     )
     _cleanup(now)
     _PREVIEW_STORE[token] = bundle
@@ -186,6 +189,7 @@ def _preview_payload(
         "level": bundle.report.level.value,
         "findings": _findings_to_dicts(bundle.report),
         "records": _records_to_dicts(bundle.records),
+        "app_rows": list(bundle.app_rows),
         "conflicts": bundle.conflicts,
         "raw_fields": dict(bundle.raw_fields),
         "can_confirm": bundle.report.level is not Level.REJECT,
@@ -279,6 +283,18 @@ def build_preview(
             for r in records
         ]
 
+    app_rows: list[dict[str, Any]] = []
+    if classify.page_kind == "screen_apps":
+        raw_app = raw_fields.get("app_usage")
+        if raw_app is None:
+            for r in records:
+                if r.field == "app_usage":
+                    raw_app = r.value
+                    break
+        app_rows = parse_app_usage_rows(raw_app)
+        for row in app_rows:
+            row["is_partial"] = True
+
     report = validate_records(
         records,
         template,
@@ -325,6 +341,7 @@ def build_preview(
         report=report,
         conflicts=conflicts,
         raw_fields=raw_fields,
+        app_rows=app_rows,
         ttl_s=ttl_s,
     )
     return _preview_payload(bundle, classify_confidence=classify.confidence)

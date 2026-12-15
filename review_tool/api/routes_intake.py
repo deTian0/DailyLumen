@@ -48,6 +48,7 @@ class IntakePreviewOut(BaseModel):
     raw_fields: dict[str, Any]
     can_confirm: bool
     day: str
+    app_rows: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class IntakeConfirmOut(BaseModel):
@@ -60,6 +61,7 @@ class IntakeConfirmOut(BaseModel):
     diff_lines: list[str]
     pending_review: bool
     next: str
+    app_usage: dict[str, Any] | None = None
 
 
 def build_router(
@@ -70,7 +72,6 @@ def build_router(
     write_enabled: bool = False,
 ) -> APIRouter:
     """挂载 intake 路由。``confirm`` 仅在 ``write_enabled`` 时注册。"""
-    del db_path  # 预留：后续完整性/冲突可读库
     router = APIRouter(prefix="/api/intake", tags=["intake"])
 
     @router.post("/preview", response_model=IntakePreviewOut)
@@ -95,6 +96,7 @@ def build_router(
                 preview_token=body.preview_token,
                 fields=body.fields,
                 override_conflicts=list(body.override_conflicts),
+                db_path=db_path,
             )
 
     return router

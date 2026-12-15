@@ -261,6 +261,34 @@ def validate_records(
             message="应用列表页通常为截至截图时刻的累计，标记 partial",
         ))
 
+    # P5.1：各应用分钟之和 ≤ 总屏幕时长（有 phone_h 时；超限 reject）
+    if is_app_list:
+        from .vision_parse import parse_app_usage_rows
+
+        app_raw = by["app_usage"].value if "app_usage" in by else None
+        app_rows = parse_app_usage_rows(app_raw)
+        ph = _as_float(by["phone_h"].value) if "phone_h" in by else None
+        if app_rows and ph is not None:
+            total_min = sum(float(r["minutes"]) for r in app_rows)
+            # 允许 1 分钟浮点误差
+            if total_min > ph * 60.0 + 1.0:
+                findings.append(Finding(
+                    field="app_usage",
+                    level=Level.REJECT,
+                    code="app_sum_exceeds_total",
+                    message=(
+                        f"各应用合计 {total_min:.0f} 分钟 > 屏幕总时长 "
+                        f"{ph}h（{ph * 60:.0f} 分钟），拒绝入库"
+                    ),
+                ))
+        elif app_rows and ph is None:
+            findings.append(Finding(
+                field="phone_h",
+                level=Level.WARN,
+                code="app_list_without_total",
+                message="有应用列表但无屏幕总时长，无法校验合计 ≤ 总量",
+            ))
+
     if partial and not any(f.code == "partial_day" for f in findings):
         findings.append(Finding(
             field="*",
