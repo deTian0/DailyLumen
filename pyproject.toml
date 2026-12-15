@@ -21,6 +21,9 @@ web = [
     "fastapi==0.162.0",
     "uvicorn==0.54.0",
 ]
+crypto = [
+    "cryptography>=42.0.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]

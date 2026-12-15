@@ -232,10 +232,10 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "backup": (
         _lazy(".pipeline.backup_cli", "main_backup"),
-        "backup [--db PATH] [--out DIR] [--source LABEL] [--keep-recent N] [--list]"),
+        "backup [--db PATH] [--out DIR] [--source LABEL] [--keep-recent N] [--list] [--encrypt]"),
     "restore": (
         _lazy(".pipeline.backup_cli", "main_restore"),
-        "restore <backup.db> [--db PATH] [--backup-dir DIR] --yes"),
+        "restore <backup.db|.db.enc> [--db PATH] [--backup-dir DIR] --yes"),
     "migrate": (
         _lazy(".pipeline.migrate_cli"),
         "migrate [--dry-run] [--db PATH] [--backup-dir DIR] [--verbose]"),
