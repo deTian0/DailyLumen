@@ -465,6 +465,11 @@ def render_week_md(conn, iso_week: int, *, summary: dict | None = None) -> str |
             )
     L += _week_adherence_sections(s)
     L += _week_training_and_learning(s)
+    from .phone_structure import collect_phone_structure, render_phone_structure_md
+
+    phone = collect_phone_structure(conn, d0, d1)
+    if phone.get("total_minutes"):
+        L += render_phone_structure_md(phone)
     L += ["", "## 八、承诺兑现（次日证据型判定 · 不计入四维评分）", ""]
     L += _render_promise_section(conn, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
     L += [
@@ -588,6 +593,11 @@ def render_month_md(conn, month: int, *, summary: dict | None = None) -> str | N
 
     L = _month_core_section(s, month, d0, d1)
     L += _month_weekly_and_adherence(conn, month, s)
+    from .phone_structure import collect_phone_structure, render_phone_structure_md
+
+    phone = collect_phone_structure(conn, d0, d1)
+    if phone.get("total_minutes"):
+        L += render_phone_structure_md(phone)
     L += [
         "", "## 五、自动生成说明", "",
         "> 本文件由 CLI `--write` 落盘。上下半月 / 工作日周末 / 熔断诊断等叙事段"

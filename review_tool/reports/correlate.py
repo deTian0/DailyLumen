@@ -210,12 +210,27 @@ def collect(
             entry["lags"] = lags_out
         pairs_out.append(entry)
 
+    phone_block: dict | None = None
+    from .phone_structure import collect_phone_structure, last_n_days_span
+
+    latest = conn.execute("SELECT MAX(date) FROM daily_reviews").fetchone()[0]
+    if latest:
+        start, end = last_n_days_span(str(latest), days=90)
+        if month is not None:
+            y, m = divmod(int(month), 100)
+            start = f"{y:04d}-{m:02d}-01"
+            end = f"{y:04d}-{m:02d}-31"
+        phone_block = collect_phone_structure(
+            conn, start, end, min_samples=min_samples,
+        )
+
     return {
         "min_samples": min_samples,
         "lag_min_samples": lag_min_samples,
         "max_lag": max_lag,
         "date_count": len(by_date),
         "pairs": pairs_out,
+        "phone_structure": phone_block,
         "disclaimer": "相关≠因果：以下仅陈述相关性，不下因果判断。",
     }
 
@@ -231,6 +246,33 @@ def render(data: dict) -> str:
     L.append(f"  样本门槛: ≥ {data['min_samples']} 组才输出相关系数")
     L.append(f"  对齐日期: {data['date_count']} 天")
     L.append("")
+
+    phone = data.get("phone_structure") or {}
+    if phone.get("categories"):
+        L.append("[手机使用结构]")
+        for c in phone["categories"][:6]:
+            L.append(
+                f"  · {c['category']}: {c['minutes']} 分钟（{c['share_pct']}%）"
+            )
+        tops = phone.get("top_apps") or []
+        if tops:
+            L.append(
+                "  Top: "
+                + ", ".join(f"{a['app_name']} {a['minutes']}m" for a in tops[:5])
+            )
+        corr = phone.get("correlate_sleep") or {}
+        if corr:
+            if corr.get("sufficient"):
+                L.append(
+                    f"  {corr['label']}: n={corr['n']} r={corr['r']} "
+                    f"（{corr.get('strength')}）"
+                )
+            else:
+                L.append(
+                    f"  {corr.get('label')}: n={corr.get('n', 0)} "
+                    f"样本不足（门槛 {corr.get('min_samples')}），仅作观察"
+                )
+        L.append("")
 
     has_any = any(p["n"] > 0 for p in data["pairs"])
     for p in data["pairs"]:
