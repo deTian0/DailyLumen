@@ -84,12 +84,13 @@ def default_registry() -> ImporterRegistry:
             from . import generic_json as _gj  # noqa: F401
         except ImportError:
             pass
+        # mi_fitness 先于通用 health_connect，文件名命中时优先生效
         try:
-            from . import health_connect_csv as _hc  # noqa: F401
+            from . import mi_fitness_export as _mi  # noqa: F401
         except ImportError:
             pass
         try:
-            from . import mi_fitness_export as _mi  # noqa: F401
+            from . import health_connect_csv as _hc  # noqa: F401
         except ImportError:
             pass
     return _DEFAULT
