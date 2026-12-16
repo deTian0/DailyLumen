@@ -464,5 +464,96 @@ class TestIngestNutritionItems(unittest.TestCase):
         self.assertEqual(before, after)
 
 
+LEARNING_PATH_CURRICULUM = """---
+path: econ-macro
+label: 宏观经济学
+aliases: [宏观, 宏观经济]
+status: active
+start: 2026-12-01
+weekly_hours: 4
+---
+
+## M01 基础 ｜ 先修：无
+- [ ] U01 GDP ｜ 1h ｜ 教材
+"""
+
+
+def _learning_md(topic_line: str) -> str:
+    return (
+        SAMPLE_MD
+        + "\n## 附录 · 学习记录\n\n"
+        + f"- {topic_line}\n"
+    )
+
+
+class TestIngestLearningPathTopics(unittest.TestCase):
+    """LP-C6：路径别名命中 → topic_key=path；静态冲突优先；无路径目录行为不变。"""
+
+    def setUp(self):
+        self.conn, self.path = _tmp_db()
+        self.indir = tempfile.mkdtemp()
+        self.paths_root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        self.conn.close()
+        shutil.rmtree(self.indir, ignore_errors=True)
+        shutil.rmtree(self.paths_root, ignore_errors=True)
+        shutil.rmtree(os.path.dirname(self.path), ignore_errors=True)
+
+    def _write_md(self, text: str) -> str:
+        p = os.path.join(self.indir, "2026-08-05.md")
+        with open(p, "wb") as f:
+            f.write(text.replace("\r\n", "\n").encode("utf-8"))
+        return p
+
+    def _write_path(self, curriculum: str, dirname: str = "econ-macro") -> None:
+        d = os.path.join(self.paths_root, dirname)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "02-课程体系.md"), "wb") as f:
+            f.write(curriculum.replace("\r\n", "\n").encode("utf-8"))
+
+    def _logs(self):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT topic_key, topic, minutes, src FROM learning_logs "
+            "WHERE date='2026-08-05' ORDER BY topic_key"
+        )]
+
+    def test_alias_maps_to_path_key(self):
+        self._write_path(LEARNING_PATH_CURRICULUM)
+        md = self._write_md(
+            _learning_md("主题：宏观｜时长：60min｜来源：course｜产出：M01-U01 笔记")
+        )
+        ingest_path(self.conn, md, learning_paths_root=self.paths_root)
+        rows = self._logs()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["topic_key"], "econ-macro")
+        self.assertEqual(rows[0]["topic"], "宏观经济学")
+        self.assertEqual(rows[0]["minutes"], 60.0)
+        self.assertEqual(rows[0]["src"], "course")
+
+    def test_static_topic_wins_on_conflict(self):
+        conflict = LEARNING_PATH_CURRICULUM.replace("econ-macro", "python").replace(
+            "宏观经济学", "假 Python"
+        ).replace("宏观, 宏观经济", "PyFake")
+        self._write_path(conflict, dirname="python")
+        md = self._write_md(
+            _learning_md("主题：Python｜时长：30min｜来源：self｜产出：练习")
+        )
+        ingest_path(self.conn, md, learning_paths_root=self.paths_root)
+        rows = self._logs()
+        self.assertEqual(rows[0]["topic_key"], "python")
+        self.assertEqual(rows[0]["topic"], "Python")
+
+    def test_no_paths_dir_matches_historical_static(self):
+        md = self._write_md(
+            _learning_md("主题：英语｜时长：20min｜来源：self")
+        )
+        missing = os.path.join(self.paths_root, "does-not-exist")
+        ingest_path(self.conn, md, learning_paths_root=missing)
+        rows = self._logs()
+        self.assertEqual(rows[0]["topic_key"], "english")
+        self.assertEqual(rows[0]["topic"], "英语")
+
+
 if __name__ == "__main__":
     unittest.main()

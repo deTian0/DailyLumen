@@ -144,7 +144,7 @@ weekly_hours: 4
     - `scaffold_path(label: str, key: str, *, root=None, templates_dir=None) -> str`：从 `templates/learning-path/` 复制骨架并填好 `path`/`label`/`start`，目标目录已存在时抛 `FileExistsError` 拒绝覆盖。
   - 测试：`tests/pipeline/test_paths.py`（全用 `tempfile.TemporaryDirectory` 合成夹具）。
 
-- [ ] **LP-C6 复盘记录衔接：`pipeline/parse.py` & `pipeline/ingest.py`**
+- [x] **LP-C6 复盘记录衔接：`pipeline/parse.py` & `pipeline/ingest.py`**
   - `parse_learning_section` 调用处传入 `merged_learning_topics()`（可透传可选参数以保持向后兼容与单测隔离）。
   - 测试：补 `tests/pipeline/test_ingest.py` 用例，验证路径别名命中 → 落库 `topic_key = path`、与静态主题冲突时静态优先、无路径目录时行为与历史完全一致。
 

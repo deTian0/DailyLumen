@@ -48,6 +48,7 @@ from ..core.score import system_score_from
 from ..core.tracks import normalize_supplement_line, resolve_item, resolve_track
 from ..core.training import parse_section as parse_training_section
 from ..core.util import KV_RE, clock_to_minutes, to_bool, to_float, to_int
+from .paths import merged_learning_topics
 
 # 数据块的 YAML 风格字段名 -> 数据库列名
 FIELD_MAP = {
@@ -236,8 +237,17 @@ def _extract_personal_tracks(text: str) -> list[tuple[str, str, str, str, int]]:
     return tracks
 
 
-def parse_text(text: str) -> dict:
-    """解析一段复盘文本 -> 结构化行 dict。"""
+def parse_text(
+    text: str,
+    *,
+    learning_topics: list[dict] | None = None,
+    learning_paths_root: str | None = None,
+) -> dict:
+    """解析一段复盘文本 -> 结构化行 dict。
+
+    ``learning_topics`` 可透传以隔离单测；默认合并静态目录与学习路径 aliases。
+    ``learning_paths_root`` 仅在未显式传 ``learning_topics`` 时生效。
+    """
     body = _extract_block(text)
 
     row: dict = {}
@@ -277,7 +287,12 @@ def parse_text(text: str) -> dict:
             )
 
     # 6) 学习记录侧车（附录 · 学习记录）—— 独立指标区，不参与四维
-    learning = parse_learning_section(text)
+    topics = (
+        learning_topics
+        if learning_topics is not None
+        else merged_learning_topics(learning_paths_root)
+    )
+    learning = parse_learning_section(text, topics=topics)
     if learning is not None:
         row["_learning"] = learning
 
@@ -305,10 +320,19 @@ def parse_text(text: str) -> dict:
     return row
 
 
-def parse_file(path: str) -> dict:
+def parse_file(
+    path: str,
+    *,
+    learning_topics: list[dict] | None = None,
+    learning_paths_root: str | None = None,
+) -> dict:
     """读取 md 文件并解析。结果附带 raw_path。"""
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    row = parse_text(text)
+    row = parse_text(
+        text,
+        learning_topics=learning_topics,
+        learning_paths_root=learning_paths_root,
+    )
     row["raw_path"] = path
     return row

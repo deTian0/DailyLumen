@@ -109,6 +109,8 @@ def ingest_path(
     log=None,
     _commit: bool = True,
     _rebuild_queue: bool = True,
+    learning_topics: list[dict] | None = None,
+    learning_paths_root: str | None = None,
 ) -> dict | None:
     """解析单个 md 文件并 upsert 入库。
 
@@ -121,6 +123,9 @@ def ingest_path(
 
     ``allow_ai_draft``：默认 False。含「草稿 / 待人审」等标记时跳过，
     避免 LLM 未人审内容被误 ingest；True 时强制入库。
+
+    ``learning_topics`` / ``learning_paths_root``：透传给 ``parse_text``，
+    便于单测隔离学习路径目录；默认合并静态主题与路径 aliases。
     """
     _emit = log or print
     try:
@@ -135,7 +140,11 @@ def ingest_path(
             "人审去掉标记后再 ingest，或加 --allow-ai-draft"
         )
         return None
-    row = parse_text(raw_md)
+    row = parse_text(
+        raw_md,
+        learning_topics=learning_topics,
+        learning_paths_root=learning_paths_root,
+    )
     row["raw_path"] = path
     if not row.get("date"):
         _emit(f"  [跳过] {os.path.basename(path)}: 未解析到日期")
