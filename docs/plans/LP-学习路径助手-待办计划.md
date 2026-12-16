@@ -213,11 +213,11 @@ weekly_hours: 4
   - CLI：`path sync-weread <key> [--apply] [--json]`。
   - 测试：mock 微信读书返回，验证重复运行 0 新增、手写内容零改动、异常 soft-fail。
 
-- [ ] **LP-N4 AI 辅助月考出题与周检草稿**
+- [x] **LP-N4 AI 辅助月考出题与周检草稿** · `07aa3cb`
   - 新建 `review_tool/reports/path_ai.py`：
     - `path quiz <key> --month YYYY-MM [--preview|--apply]`：汇总当月已完成单元笔记 → 生成 10 题月考草稿到 `检验/YYYY-MM-月考.md`（带待人审头，已存在不覆盖）；
     - `path review-draft <key> [--preview|--apply]`：汇总本周 `tutor --paths` 进度与笔记「没搞懂的」→ 生成周检草稿 → `--apply` 确认后追加到 `周检.md`。
-  - 双模式严格守界：`workbuddy` 模式输出结构化素材包供宿主 AI 接手；`deepseek`（OpenAI 兼容 API）模式复用 L1 接入层，**外发前必经脱敏 + `--preview` / `PayloadPreviewModal` 预览**。
+  - 双模式严格守界：`workbuddy` 模式输出结构化素材包供宿主 AI 接手；`deepseek`（OpenAI 兼容 API）模式复用 L1 接入层，**外发前必经脱敏 + `--preview`；CLI `--apply` 外发另须 `--yes-send`**。
   - 测试：脱敏回归测试（隐私不外泄）、mock LLM 契约测试、`--preview` 零写盘。
 
 - [ ] **LP-N5 投入校准、未归类提示与看板增强**
