@@ -170,7 +170,7 @@ weekly_hours: 4
   - `routes_life.py` 注册只读路由 `GET /api/paths` 与 `GET /api/paths/{key}`（不存在返回 404）。
   - 测试：扩充 `tests/api/test_life_api.py`（对拍 CLI、锁只读库字节不变、404 校验）。
 
-- [ ] **LP-C10 Web 只读路径卡片：`web/src/components/PathCard.jsx` + `web/src/pages/Life.jsx`**
+- [x] **LP-C10 Web 只读路径卡片：`web/src/components/PathCard.jsx` + `web/src/pages/Life.jsx`** (commit a8cc71e)
   - 在「生活管家 → 学习」页顶部展示路径卡片列表：名称、状态标签、进度条（含主干占比）、节奏标签、下一课、本周计划/实际时长；点击展开只读模块树（显示先修与 `⟲` 标记）。
   - 遵守 B19 设计变量（三套主题对比度 ≥ WCAG AA）、首屏 JS 预算 ≤260 KB。
   - 测试：新增前端单测，运行 `npm test && npm run build` 并提交 `web/dist`。
