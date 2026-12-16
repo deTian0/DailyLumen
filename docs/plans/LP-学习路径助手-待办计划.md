@@ -175,7 +175,7 @@ weekly_hours: 4
   - 遵守 B19 设计变量（三套主题对比度 ≥ WCAG AA）、首屏 JS 预算 ≤260 KB。
   - 测试：新增前端单测，运行 `npm test && npm run build` 并提交 `web/dist`。
 
-- [ ] **LP-C11 核心版收尾**
+- [x] **LP-C11 核心版收尾** (commit 3f6a745)
   - 全量回归：`ruff`、`mypy`、`pytest`（覆盖率 ≥83%）、`tests/architecture`、前端测试与构建。
   - 更新 `docs/设计说明.md` 变更日志与 `README.md` 学习路径说明。
   - **版本号升级与 tag 先问用户，不擅自修改**。
