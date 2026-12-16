@@ -221,6 +221,7 @@ class TestProjectSkills(unittest.TestCase):
         "clickup-tracking",
         "life-steward-daily",
         "life-decision-guide",
+        "learning-path",
     )
 
     def test_required_skills_present(self):
