@@ -205,6 +205,8 @@ function AiPreview({ date, toast, ai }) {
 const FIELD_NAME = {
   health_score: '健康', work_score: '工作', learn_score: '学习', life_score: '生活',
   diet_kcal: '热量 kcal', sleep_h: '睡眠 h', exercise_min: '运动 min',
+  sleep_efficiency_pct: '睡眠效率 %', bedtime_dev_min: '入睡偏差 min',
+  deep_sleep_pct: '深睡 %', awake_count: '清醒次数', nap_min: '午睡 min',
 }
 
 function IngestPreview(p) {

@@ -87,9 +87,10 @@ _CORE_FIELDS = [
 _WEEK_FIELDS = [
     ("sleep_h", "睡眠"), ("phone_h", "屏幕"),
     ("deepwork_h", "深度工作"), ("diet_kcal", "饮食"),
-    # v12 睡眠结构扩展（只记录 + 趋势，不评分；均值为有记录日的平均）
+    # v12/v18 睡眠结构扩展（只记录 + 趋势，不评分；均值为有记录日的平均）
     ("nap_min", "午睡"), ("deep_sleep_pct", "深睡"),
     ("awake_count", "清醒次数"),
+    ("sleep_efficiency_pct", "睡眠效率"), ("bedtime_dev_min", "入睡偏差"),
 ]
 _MONTH_FIELDS = [
     ("sleep_h", "睡眠"), ("sleep_quality", "睡眠质量"),
@@ -97,6 +98,7 @@ _MONTH_FIELDS = [
     ("diet_kcal", "饮食"),
     ("nap_min", "午睡"), ("deep_sleep_pct", "深睡"),
     ("awake_count", "清醒次数"),
+    ("sleep_efficiency_pct", "睡眠效率"), ("bedtime_dev_min", "入睡偏差"),
 ]
 
 # 标签对齐宽度（按显示列数，中日韩字符算 2 列）

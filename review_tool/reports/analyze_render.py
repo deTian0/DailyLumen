@@ -311,6 +311,11 @@ def _week_overview_section(
         sd.append(f"深睡 **{_fmt_num(fa['深睡'], 1)}%**")
     if fa.get("清醒次数") is not None:
         sd.append(f"清醒 **{_fmt_num(fa['清醒次数'], 1)} 次**")
+    if fa.get("睡眠效率") is not None:
+        sd.append(f"效率 **{_fmt_num(fa['睡眠效率'], 1)}%**")
+    if fa.get("入睡偏差") is not None:
+        # 有符号分钟：正=晚、负=早
+        sd.append(f"入睡偏差 **{_fmt_num(fa['入睡偏差'], 1)}min**")
     L += [
         "",
         "> 客观指标均值："
@@ -525,7 +530,8 @@ def _month_core_section(s: dict, month: int, d0: str, d1: str) -> list[str]:
     fa = s["field_avgs"]
     for key, unit in (("睡眠", "h"), ("睡眠质量", ""), ("屏幕", "h"),
                       ("深度工作", "h"), ("饮食", "kcal"),
-                      ("午睡", "min"), ("深睡", "%"), ("清醒次数", "次")):
+                      ("午睡", "min"), ("深睡", "%"), ("清醒次数", "次"),
+                      ("睡眠效率", "%"), ("入睡偏差", "min")):
         if key in fa:
             cell = f"{_fmt_num(fa[key])} {unit}".strip()
             L.append(f"| {key}均值 | {cell} |")

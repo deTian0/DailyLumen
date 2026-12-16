@@ -42,11 +42,26 @@ def collect_anomalies(
             "SELECT date, SUM(done), COUNT(*) FROM personal_tracks GROUP BY date HAVING COUNT(*) > 0 ORDER BY date"
         ).fetchall()
     ]
+    # R1.5 可选：睡眠效率滚动基线（列存在且有值才跑）
+    efficiencies: list[tuple[str, float]] = []
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(daily_reviews)")}
+    if "sleep_efficiency_pct" in cols:
+        efficiencies = [
+            (str(r[0]), float(r[1]))
+            for r in conn.execute(
+                "SELECT date, sleep_efficiency_pct FROM daily_reviews "
+                "WHERE sleep_efficiency_pct IS NOT NULL ORDER BY date"
+            ).fetchall()
+        ]
 
     all_anoms = (
         detect_anomalies(weights, metric="weight_kg", label="体重", unit="kg", window_days=w_days, k_sigma=k, min_points=min_pts)
         + detect_anomalies(exercises, metric="exercise_min", label="训练量", unit="min", window_days=w_days, k_sigma=k, min_points=min_pts)
         + detect_anomalies(tracks, metric="track_rate", label="打卡完成率", unit="%", window_days=w_days, k_sigma=k, min_points=min_pts)
+        + detect_anomalies(
+            efficiencies, metric="sleep_efficiency_pct", label="睡眠效率",
+            unit="%", window_days=w_days, k_sigma=k, min_points=min_pts,
+        )
     )
 
     if start_date and end_date:

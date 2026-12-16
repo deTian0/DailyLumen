@@ -34,6 +34,7 @@ _LABELS = {
     "sleep_h": "睡眠(h)", "sleep_quality": "睡眠质量", "bedtime": "入睡",
     "wake_time": "起床", "nap_min": "午睡(min)",
     "deep_sleep_pct": "深睡(%)", "awake_count": "清醒次数",
+    "sleep_efficiency_pct": "睡眠效率(%)", "bedtime_dev_min": "入睡偏差(min)",
     "energy": "精力", "mood": "心情",
     "exercise_min": "运动(min)", "diet_kcal": "饮食(kcal)",
     "carbs_g": "碳水(g)", "fat_g": "脂肪(g)", "protein_g": "蛋白质(g)",
@@ -257,6 +258,16 @@ def render_markdown(ctx: dict) -> str:
         _detail.append(f"深睡 {day['deep_sleep_pct']}%")
     if day.get("awake_count") is not None:
         _detail.append(f"清醒 {day['awake_count']} 次")
+    if day.get("sleep_efficiency_pct") is not None:
+        _detail.append(f"效率 {day['sleep_efficiency_pct']}%")
+    if day.get("bedtime_dev_min") is not None:
+        dev = int(day["bedtime_dev_min"])
+        if dev > 0:
+            _detail.append(f"入睡偏晚 {dev}min")
+        elif dev < 0:
+            _detail.append(f"入睡偏早 {abs(dev)}min")
+        else:
+            _detail.append("入睡准时")
     if day.get("energy") not in (None, ""):
         _detail.append(f"精力 {day['energy']}")
     if day.get("mood") not in (None, ""):
