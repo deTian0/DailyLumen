@@ -94,7 +94,36 @@ class TestLifeParity(_DbFixture):
         from review_tool.reports import tutor
         out = lq.tutor(self.ro(), "2026-09-09")
         self.assertFalse(out["queue_rebuilt"])
+        self.assertIn("paths", out["data"])
         self._check(out, tutor, as_of="2026-09-09", rebuild=False)
+
+    def test_paths_list_and_detail(self):
+        paths_root = os.path.join(self.dir, "paths")
+        topic = os.path.join(paths_root, "demo")
+        os.makedirs(topic, exist_ok=True)
+        with open(os.path.join(topic, "02-课程体系.md"), "wb") as f:
+            f.write(
+                """---
+path: demo
+label: 演示路径
+status: active
+start: 2026-09-01
+weekly_hours: 4
+---
+## M01 基础 ｜ 先修：无
+- [ ] U01 甲 ｜ 1h ｜ x
+""".replace("\r\n", "\n").encode("utf-8")
+            )
+        listed = lq.paths(self.ro(), "2026-09-09", paths_dir=paths_root)
+        self.assertEqual(listed["data"]["count"], 1)
+        self.assertEqual(listed["data"]["paths"][0]["key"], "demo")
+        self.assertIn("演示路径", listed["text"])
+        detail = lq.path_detail(self.ro(), "demo", "2026-09-09", paths_dir=paths_root)
+        self.assertEqual(detail["data"]["key"], "demo")
+        self.assertIn("模块", detail["text"])
+        with self.assertRaises(lq.QueryError) as c:
+            lq.path_detail(self.ro(), "missing", paths_dir=paths_root)
+        self.assertEqual(c.exception.status, 404)
 
     def test_promises_single_day_end_defaults_to_start(self):
         from review_tool.reports import promises
@@ -137,14 +166,16 @@ class TestLifeRoutes(_DbFixture):
     def test_routes_ok_and_db_untouched(self):
         before = _sha(self.db)
         for path in ("/api/body", "/api/coach", "/api/habits", "/api/nutrition",
-                     "/api/tutor", "/api/promises", "/api/correlate",
+                     "/api/tutor", "/api/paths", "/api/promises", "/api/correlate",
                      "/api/steward/morning", "/api/steward/evening", "/api/steward/week"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
             body = r.json()
             self.assertIn("text", body)
             self.assertIsInstance(body["data"], dict)
-        self.assertFalse(self.client.get("/api/tutor").json()["queue_rebuilt"])
+        tutor_body = self.client.get("/api/tutor").json()
+        self.assertFalse(tutor_body["queue_rebuilt"])
+        self.assertIn("paths", tutor_body["data"])
         self.assertEqual(before, _sha(self.db), "W6 只读路由改动了库文件")
 
     def test_error_bodies(self):
@@ -153,6 +184,9 @@ class TestLifeRoutes(_DbFixture):
         self.assertEqual(r.json()["error"]["code"], "invalid_date")
         r = self.client.get("/api/steward/noon")
         self.assertEqual(r.json()["error"]["code"], "invalid_slot")
+        r = self.client.get("/api/paths/no-such-path-key")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.json()["error"]["code"], "not_found")
 
     def test_db_missing_503(self):
         c = TestClient(create_app(dist_dir=self.dir, extra_routers=[

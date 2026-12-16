@@ -64,11 +64,67 @@ def nutrition(conn, as_of: str | None = None) -> dict[str, Any]:
 
 
 def tutor(conn, as_of: str | None = None) -> dict[str, Any]:
-    """= ``tutor [DATE]``，但**不重建**复习队列（只读）。"""
+    """= ``tutor [DATE]``，但**不重建**复习队列（只读）。
+
+    响应自然带上 ``data.paths``（与 CLI ``tutor --json`` 同口径）。
+    """
     from ..reports import tutor as m
 
     data = m.collect(conn, as_of=_check_date(as_of) if as_of else None, rebuild=False)
     return _pack(data, m.render(data), queue_rebuilt=False)
+
+
+def paths(conn, as_of: str | None = None, *, paths_dir: str | None = None) -> dict[str, Any]:
+    """学习路径列表（只读；同源 ``reports.path.collect_list`` + 本周实际时长）。"""
+    from ..reports import path as m
+    from ..reports import tutor as tutor_m
+
+    day = _check_date(as_of) if as_of else None
+    # reuse tutor path enrichment (week actual hours) without rebuild/booklist
+    tutor_data = tutor_m.collect(
+        conn,
+        as_of=day,
+        rebuild=False,
+        include_booklist=False,
+        include_paths=True,
+        paths_dir=paths_dir,
+    )
+    payload = {
+        "as_of": tutor_data.get("as_of"),
+        "paths": tutor_data.get("paths") or [],
+        "count": len(tutor_data.get("paths") or []),
+    }
+    text = m.render_list(
+        {
+            "as_of": payload["as_of"],
+            "count": payload["count"],
+            "paths": [
+                {
+                    "key": p.get("key"),
+                    "label": p.get("label"),
+                    "status": p.get("status"),
+                    "progress": p.get("progress") or {},
+                    "pace": p.get("pace") or {},
+                    "next": p.get("next"),
+                }
+                for p in payload["paths"]
+            ],
+        }
+    )
+    return _pack(payload, text)
+
+
+def path_detail(
+    conn, key: str, as_of: str | None = None, *, paths_dir: str | None = None
+) -> dict[str, Any]:
+    """单路径详情；不存在抛 ``QueryError(404)``。"""
+    from ..reports import path as m
+
+    day = _check_date(as_of) if as_of else None
+    data = m.collect_show(key, root=paths_dir, as_of=day)
+    if data is None:
+        raise QueryError(404, "not_found", f"未找到路径: {key}")
+    return _pack(data, m.render_show(data))
 
 
 def promises(conn, start: str | None = None, end: str | None = None) -> dict[str, Any]:
