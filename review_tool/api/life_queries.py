@@ -89,10 +89,13 @@ def paths(conn, as_of: str | None = None, *, paths_dir: str | None = None) -> di
         include_paths=True,
         paths_dir=paths_dir,
     )
-    payload = {
+    raw_paths = tutor_data.get("paths") or []
+    if not isinstance(raw_paths, list):
+        raw_paths = []
+    payload: dict[str, Any] = {
         "as_of": tutor_data.get("as_of"),
-        "paths": tutor_data.get("paths") or [],
-        "count": len(tutor_data.get("paths") or []),
+        "paths": raw_paths,
+        "count": len(raw_paths),
     }
     text = m.render_list(
         {
@@ -107,7 +110,8 @@ def paths(conn, as_of: str | None = None, *, paths_dir: str | None = None) -> di
                     "pace": p.get("pace") or {},
                     "next": p.get("next"),
                 }
-                for p in payload["paths"]
+                for p in raw_paths
+                if isinstance(p, dict)
             ],
         }
     )

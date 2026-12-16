@@ -273,30 +273,30 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root
 
     if args.cmd == "list":
-        data = collect_list(root=root, as_of=args.as_of)
+        listed = collect_list(root=root, as_of=args.as_of)
         if args.json:
-            _print_json(data)
+            _print_json(listed)
         else:
-            print(render_list(data))
+            print(render_list(listed))
         return 0
 
     if args.cmd == "show":
-        data = collect_show(args.key, root=root, as_of=args.as_of)
-        if data is None:
+        shown = collect_show(args.key, root=root, as_of=args.as_of)
+        if shown is None:
             print(f"未找到路径: {args.key}", file=sys.stderr)
             return 1
         if args.json:
-            _print_json(data)
+            _print_json(shown)
         else:
-            print(render_show(data))
+            print(render_show(shown))
         return 0
 
     if args.cmd == "next":
-        data = collect_next(args.key, n=args.n, root=root, as_of=args.as_of)
+        nxt = collect_next(args.key, n=args.n, root=root, as_of=args.as_of)
         if args.json:
-            _print_json(data)
+            _print_json(nxt)
         else:
-            print(render_next(data))
+            print(render_next(nxt))
         return 0
 
     if args.cmd == "check":
