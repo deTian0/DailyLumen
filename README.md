@@ -3,7 +3,7 @@
 把每天的结构化复盘沉淀进 **SQLite 单一数据源**，再用脚本做周 / 月分析、体检与导出。  
 业务逻辑基于 Python 标准库；配置层使用 **pydantic / pydantic-settings**（M46，默认读 `local/.env`）。
 
-> 当前版本 **1.112.0**（H/J/L：实验、检索/主题、payload 预览、备份加密、导出增强、health_check；schema **v17**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
+> 当前版本 **1.112.0**（H/J/L：实验、检索/主题、payload 预览、备份加密、导出增强、health_check；第三轮 R1 睡眠效率/入睡偏差；schema **v18**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
 > · 规则与变更历史见 [`docs/设计说明.md`](docs/设计说明.md)｜**无 WorkBuddy 安装**见 [`docs/独立部署.md`](docs/独立部署.md)｜包级速查见 [`review_tool/README.md`](review_tool/README.md)
 
 ---

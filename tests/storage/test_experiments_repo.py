@@ -28,7 +28,7 @@ class TestMigration017(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_registry_and_fresh(self):
-        self.assertEqual(SCHEMA_VERSION, 17)
+        self.assertGreaterEqual(SCHEMA_VERSION, 17)
         self.assertIn("017_experiments", {m.name for m in MIGRATIONS})
         conn = init_db(self.path)
         tables = {
@@ -36,7 +36,9 @@ class TestMigration017(unittest.TestCase):
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         self.assertIn("experiments", tables)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 17)
+        self.assertEqual(
+            conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION
+        )
         conn.close()
 
     def test_migrate_from_v16(self):
@@ -47,7 +49,7 @@ class TestMigration017(unittest.TestCase):
         )
         conn.commit()
         summary = migrate(conn)
-        self.assertEqual(summary["version_after"], 17)
+        self.assertEqual(summary["version_after"], SCHEMA_VERSION)
         self.assertTrue(summary["experiments_created"])
         self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         # idempotent

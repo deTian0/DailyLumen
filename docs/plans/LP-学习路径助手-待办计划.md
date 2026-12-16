@@ -193,7 +193,7 @@ weekly_hours: 4
   - Web `PathCard.jsx` 在 `health.readonly === false` 时显示可勾选框与 `⟲` 切换按钮。
   - 测试：只读模式 403、写前备份、回读校验与失败回滚、单行无副作用、前端单测与构建。
 
-- [ ] **LP-N2 卡片级间隔重复系统（唯一 DB 迁移，排在 R1 迁移 018 之后）**（**暂跳过**：当前 `SCHEMA_VERSION=17`，第三轮 R1 `018_sleep_efficiency_regularity` 未落地；按计划不得抢占 018。待 R1 完成后顺延为 019 再做。）
+- [ ] **LP-N2 卡片级间隔重复系统（唯一 DB 迁移，排在 R1 迁移 018 之后）**（**暂跳过**：R1 `018_sleep_efficiency_regularity` 已落地（schema v18）；本项顺延为 `019_learning_cards` 再做。）
   - **权威边界**：卡片正文（问/答）归 `笔记/*.md` 的 `## 卡片` 段；复习状态（`stage/due_date/streak/lapses`）归数据库，删卡自动归档不丢历史。
   - **数据库迁移**（`019_learning_cards`，按落地时序顺延）：
     - `learning_cards(card_key PRIMARY KEY, path_key, unit_id, question, answer, source_file, stage, due_date, last_reviewed, streak, lapses, archived, updated_at)`
