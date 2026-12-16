@@ -98,7 +98,7 @@ weekly_hours: 4
   - 在 `docs/设计说明.md` 新增「学习路径（LP）」小节：说明权威归属（进度归 `02-课程体系.md`、时长归 `learning_logs`）、独立指标区不进四维、不催不告警原则、文件目录规范。
   - 验收：文档链接与格式检查通过，全量测试通过。
 
-- [x] **LP-C1 编写 Skill：`.workbuddy/skills/learning-path/SKILL.md`**
+- [x] **LP-C1 编写 Skill：`.workbuddy/skills/learning-path/SKILL.md`** (commit 2d12a42)
   - 包含 YAML front matter（`name: learning-path`、`description` 与触发词：学习路径、课程体系、学习计划、系统学习、周检、月考、结业）。
   - 写清 8 步通用工作流：
     1. 立项访谈（≤6 问，每次 1–2 个；四级目标 L1 通识 30–50h / L2 入门 80–150h / L3 扎实 200–400h / L4 专业仅给建议；读 `daily_reviews.learn_h` 近 4 周实测均值，**排期按实测八成**；进行中路径上限建议 ≤2 条）；
