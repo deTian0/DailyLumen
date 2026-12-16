@@ -164,7 +164,7 @@ weekly_hours: 4
   - `steward.py` 周段附一行路径摘要（不触网）。
   - 测试：扩充 `tests/reports/test_learning.py` 与 `tests/reports/test_steward.py`（文本与 `--json` 对拍）。
 
-- [x] **LP-C9 只读 API：`api/life_queries.py` + `api/routes_life.py`**
+- [x] **LP-C9 只读 API：`api/life_queries.py` + `api/routes_life.py`** (commit 960ce62)
   - `life_queries.tutor()` 响应自然带上 `paths`（只读、不重建队列）。
   - 新增 `life_queries.paths(conn, as_of=None)` 与 `life_queries.path_detail(conn, key, as_of=None)`。
   - `routes_life.py` 注册只读路由 `GET /api/paths` 与 `GET /api/paths/{key}`（不存在返回 404）。
