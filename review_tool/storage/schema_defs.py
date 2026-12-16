@@ -4,13 +4,14 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
     "date", "weekday", "iso_week", "month", "training_day",
     "sleep_h", "sleep_quality", "bedtime",
     "wake_time", "nap_min", "deep_sleep_pct", "awake_count",
+    "sleep_efficiency_pct", "bedtime_dev_min",
     "exercise_min", "exercise_src",
     "commute_done",
     "diet_kcal", "carbs_g", "fat_g", "protein_g",
@@ -54,6 +55,10 @@ _ADD_COLUMNS = [
     ("awake_count", "ALTER TABLE daily_reviews ADD COLUMN awake_count INTEGER"),
     # v15 -> v16：步数（客观采集；不参与四维评分）
     ("steps", "ALTER TABLE daily_reviews ADD COLUMN steps INTEGER"),
+    # v17 -> v18：睡眠效率 / 入睡偏差（只记录 + 趋势，不参与四维评分）
+    # ALTER 加不了 CHECK（SQLite 限制），新库走 schema.sql 带约束、老库升级无约束。
+    ("sleep_efficiency_pct", "ALTER TABLE daily_reviews ADD COLUMN sleep_efficiency_pct INTEGER"),
+    ("bedtime_dev_min", "ALTER TABLE daily_reviews ADD COLUMN bedtime_dev_min INTEGER"),
 ]
 
 _TRACKS_DDL = """
