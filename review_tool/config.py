@@ -247,6 +247,8 @@ INT_FIELDS = {
     "nap_min", "deep_sleep_pct", "awake_count",
     # v16 步数（客观采集，不参与四维评分）
     "steps",
+    # v18 睡眠效率 / 入睡偏差（只记录 + 趋势，不参与四维评分）
+    "sleep_efficiency_pct", "bedtime_dev_min",
 }
 FLOAT_FIELDS = {"sleep_h", "phone_h", "deepwork_h", "learn_h", "life_h"}
 BOOL_FIELDS = {"training_day", "commute_done", "breakfast_on_time"}

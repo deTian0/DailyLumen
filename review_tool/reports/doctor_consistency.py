@@ -74,13 +74,52 @@ def find_duplicate_keys(conn) -> list[dict[str, Any]]:
     return dups
 
 
+def find_field_range_issues(conn) -> list[dict[str, Any]]:
+    """R1.4：睡眠效率 / 入睡偏差范围检查（老库 ALTER 无 CHECK，靠 doctor 兜底）。"""
+    tables = _existing_tables(conn)
+    if "daily_reviews" not in tables:
+        return []
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(daily_reviews)")}
+    issues: list[dict[str, Any]] = []
+    if "sleep_efficiency_pct" in cols:
+        rows = conn.execute(
+            "SELECT date, sleep_efficiency_pct FROM daily_reviews "
+            "WHERE sleep_efficiency_pct IS NOT NULL "
+            "AND (sleep_efficiency_pct < 0 OR sleep_efficiency_pct > 100) "
+            "ORDER BY date"
+        ).fetchall()
+        for d, v in rows:
+            issues.append({
+                "date": str(d),
+                "field": "sleep_efficiency_pct",
+                "value": int(v),
+                "expected": "0–100",
+            })
+    if "bedtime_dev_min" in cols:
+        # 软范围 ±180；超出标 warn（与 vision suspicious 对齐）
+        rows = conn.execute(
+            "SELECT date, bedtime_dev_min FROM daily_reviews "
+            "WHERE bedtime_dev_min IS NOT NULL "
+            "AND (bedtime_dev_min < -180 OR bedtime_dev_min > 180) "
+            "ORDER BY date"
+        ).fetchall()
+        for d, v in rows:
+            issues.append({
+                "date": str(d),
+                "field": "bedtime_dev_min",
+                "value": int(v),
+                "expected": "-180–180",
+            })
+    return issues
+
+
 def check_consistency(
     conn,
     *,
     history_gaps: list[tuple[str, str, int]] | None = None,
     score_drift_items: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """执行四项一致性检查，返回带严重级别与可复制修复命令的清单。"""
+    """执行一致性检查，返回带严重级别与可复制修复命令的清单。"""
     findings: list[dict[str, Any]] = []
 
     orphans = find_orphan_records(conn)
@@ -133,6 +172,18 @@ def check_consistency(
             "count": len(drifts),
             "details": drifts[:20],
             "fix_cmd": "python -m review_tool recompute-scores --apply",
+            "auto_fixable": False,
+        })
+
+    range_issues = find_field_range_issues(conn)
+    if range_issues:
+        findings.append({
+            "code": "field_range",
+            "severity": "warn",
+            "title": "字段数值超出范围",
+            "count": len(range_issues),
+            "details": range_issues[:20],
+            "fix_cmd": "检查 sleep_efficiency_pct(0–100) / bedtime_dev_min(±180)",
             "auto_fixable": False,
         })
 

@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +35,10 @@ _EN_TO_CN: dict[str, str] = {
     "sleep_quality": "睡眠质量",
     "bedtime": "入睡时间",
     "wake_time": "起床时间",
+    "deep_sleep_pct": "深睡比例",
+    "awake_count": "清醒次数",
+    "sleep_efficiency_pct": "睡眠效率_pct",
+    "bedtime_dev_min": "入睡偏差_min",
     "phone_h": "手机屏幕_h",
     "weight_kg": "体重_kg",
     "steps": "步数",
@@ -169,7 +172,7 @@ def preview_import(
     candidate: ImportCandidate,
     *,
     existing_by_day: Mapping[str, Mapping[str, object]] | None = None,
-    conn: sqlite3.Connection | None = None,
+    conn: Any | None = None,
 ) -> ImportPreview:
     """解析候选文件 → 校验 → 与已有值合并预览（不写盘）。"""
     records = list(candidate.importer.parse(candidate.path))
@@ -287,7 +290,7 @@ def apply_import(
     *,
     preview: ImportPreview | None = None,
     yes: bool = False,
-    conn: sqlite3.Connection | None = None,
+    conn: Any | None = None,
     import_root: Path | str | None = None,
     md_path_for_day: Any | None = None,
 ) -> dict[str, Any]:
@@ -366,7 +369,7 @@ def preview_and_maybe_apply(
     candidate: ImportCandidate,
     *,
     yes: bool = False,
-    conn: sqlite3.Connection | None = None,
+    conn: Any | None = None,
     import_root: Path | str | None = None,
 ) -> dict[str, Any]:
     """便捷封装。"""

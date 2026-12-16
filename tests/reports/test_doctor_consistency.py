@@ -10,6 +10,7 @@ from review_tool.reports.doctor_consistency import (
     apply_safe_fixes,
     check_consistency,
     find_duplicate_keys,
+    find_field_range_issues,
     find_orphan_records,
 )
 from review_tool.storage.db import init_db, open_db, upsert
@@ -82,6 +83,40 @@ class TestDoctorConsistency(unittest.TestCase):
             res = diagnose(db_path=db, input_dir=tmp, today="2026-10-01")
             self.assertIn("consistency", res)
             self.assertIsInstance(res["consistency"], list)
+
+    def test_field_range_sleep_efficiency_and_bedtime_dev(self):
+        """无 CHECK 的表（模拟老库 ALTER 加列）：越界值由 doctor 范围检查兜底。"""
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "nocheck.db")
+            conn = sqlite3.connect(db)
+            # 模拟 ALTER 路径：列存在但无 CHECK（新库 schema.sql 有 CHECK 拦不住脏数据时）
+            conn.executescript("""
+                CREATE TABLE daily_reviews (
+                    date TEXT PRIMARY KEY,
+                    sleep_efficiency_pct INTEGER,
+                    bedtime_dev_min INTEGER
+                );
+            """)
+            conn.execute(
+                "INSERT INTO daily_reviews(date, sleep_efficiency_pct, bedtime_dev_min) "
+                "VALUES ('2026-12-14', 120, 240)"
+            )
+            conn.execute(
+                "INSERT INTO daily_reviews(date, sleep_efficiency_pct, bedtime_dev_min) "
+                "VALUES ('2026-12-15', 89, 15)"
+            )
+            conn.commit()
+            issues = find_field_range_issues(conn)
+            self.assertEqual(len(issues), 2)
+            fields = {i["field"] for i in issues}
+            self.assertEqual(fields, {"sleep_efficiency_pct", "bedtime_dev_min"})
+            findings = check_consistency(conn)
+            by_code = {f["code"]: f for f in findings}
+            self.assertIn("field_range", by_code)
+            self.assertEqual(by_code["field_range"]["severity"], "warn")
+            conn.close()
 
 
 if __name__ == "__main__":

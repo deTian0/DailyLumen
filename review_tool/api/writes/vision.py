@@ -35,6 +35,8 @@ _EN_TO_CN: dict[str, str] = {
     "wake_time": "起床时间",
     "deep_sleep_pct": "深睡比例",
     "awake_count": "清醒次数",
+    "sleep_efficiency_pct": "睡眠效率_pct",
+    "bedtime_dev_min": "入睡偏差_min",
     "phone_h": "手机屏幕_h",
     "weight_kg": "体重_kg",
 }

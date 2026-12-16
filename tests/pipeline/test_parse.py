@@ -165,7 +165,7 @@ class TestBedtimeEdge(unittest.TestCase):
 
 
 class TestSleepDetailV12(unittest.TestCase):
-    """v12 睡眠结构正式记录项：起床时钟分钟化、午睡/深睡/清醒数值解析。"""
+    """v12/v18 睡眠结构正式记录项：起床时钟分钟化、午睡/深睡/清醒/效率/偏差。"""
 
     def test_parses_all_four(self):
         text = (
@@ -178,9 +178,29 @@ class TestSleepDetailV12(unittest.TestCase):
         self.assertEqual(row["deep_sleep_pct"], 24)
         self.assertEqual(row["awake_count"], 1)
 
+    def test_parses_efficiency_and_bedtime_dev(self):
+        text = (
+            "```data\n日期: 2026-12-14\n睡眠效率_pct: 89\n"
+            "入睡偏差_min: 晚15分钟\n```"
+        )
+        row = parse_text(text)
+        self.assertEqual(row["sleep_efficiency_pct"], 89)
+        self.assertEqual(row["bedtime_dev_min"], 15)
+        early = parse_text(
+            "```data\n日期: 2026-12-15\n入睡偏差_min: 早41分钟\n```"
+        )
+        self.assertEqual(early["bedtime_dev_min"], -41)
+        signed = parse_text(
+            "```data\n日期: 2026-12-16\n入睡偏差_min: -20\n```"
+        )
+        self.assertEqual(signed["bedtime_dev_min"], -20)
+
     def test_missing_stays_absent_not_zero(self):
         row = parse_text("```data\n日期: 2026-11-17\n睡眠时长_h: 7\n```")
-        for c in ("wake_time", "nap_min", "deep_sleep_pct", "awake_count"):
+        for c in (
+            "wake_time", "nap_min", "deep_sleep_pct", "awake_count",
+            "sleep_efficiency_pct", "bedtime_dev_min",
+        ):
             self.assertNotIn(c, row)
 
     def test_template_has_new_fields(self):
@@ -188,7 +208,10 @@ class TestSleepDetailV12(unittest.TestCase):
 
         from review_tool.config import TEMPLATE_PATH
         body = Path(TEMPLATE_PATH).read_text(encoding="utf-8")
-        for k in ("起床时间:", "午睡_min:", "深睡比例:", "清醒次数:"):
+        for k in (
+            "起床时间:", "午睡_min:", "深睡比例:", "清醒次数:",
+            "睡眠效率_pct:", "入睡偏差_min:",
+        ):
             self.assertIn(k, body)
 
 

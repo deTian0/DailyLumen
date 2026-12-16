@@ -64,6 +64,11 @@ FIELD_MAP = {
     "nap_min": "nap_min", "午睡_min": "nap_min", "午睡时长_min": "nap_min",
     "deep_sleep_pct": "deep_sleep_pct", "深睡比例": "deep_sleep_pct", "深睡占比": "deep_sleep_pct",
     "awake_count": "awake_count", "清醒次数": "awake_count",
+    # v18 睡眠效率 / 入睡偏差（只记录 + 趋势，不评分）
+    "sleep_efficiency_pct": "sleep_efficiency_pct", "睡眠效率_pct": "sleep_efficiency_pct",
+    "睡眠效率": "sleep_efficiency_pct",
+    "bedtime_dev_min": "bedtime_dev_min", "入睡偏差_min": "bedtime_dev_min",
+    "入睡偏差": "bedtime_dev_min", "入睡规律性": "bedtime_dev_min",
     "exercise_min": "exercise_min", "运动时长_min": "exercise_min", "运动时长": "exercise_min",
     "commute_done": "commute_done", "通勤完成": "commute_done",
     "diet_kcal": "diet_kcal", "饮食热量_kcal": "diet_kcal", "饮食热量": "diet_kcal",
@@ -113,6 +118,14 @@ def _coerce(col: str, raw) -> object | None:
         return None
     if col in ("bedtime", "wake_time"):
         return clock_to_minutes(raw)
+    if col == "bedtime_dev_min":
+        # 允许「晚15分钟」/「早41分钟」或纯整数
+        from ..core.vision_parse import parse_regularity_cn
+
+        parsed = parse_regularity_cn(raw)
+        if parsed is not None:
+            return parsed
+        return to_int(raw)
     if col in INT_FIELDS:
         return to_int(raw)
     if col in FLOAT_FIELDS:
