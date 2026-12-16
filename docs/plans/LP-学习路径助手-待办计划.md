@@ -122,7 +122,7 @@ weekly_hours: 4
 
 ### 3.2 核心代码接入
 
-- [ ] **LP-C4 纯计算解析引擎：`review_tool/core/curriculum.py`**
+- [x] **LP-C4 纯计算解析引擎：`review_tool/core/curriculum.py`**
   - 严禁 I/O（不得 import `os/pathlib/sqlite3/shutil/subprocess/glob`），`as_of` 必须显式传参。
   - 实现纯函数：
     - `parse_curriculum(text: str) -> dict`：返回 `{meta, modules, warnings}`；
