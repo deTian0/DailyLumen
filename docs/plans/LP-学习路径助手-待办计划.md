@@ -186,7 +186,7 @@ weekly_hours: 4
 
 > **前提**：核心部分（LP-C0～C11）验收通过后再开始。以下模块解耦，可按顺序或挑需要的做。
 
-- [ ] **LP-N1 Web 受控勾选单元（写操作）**
+- [x] **LP-N1 Web 受控勾选单元（写操作）** · `911f2ce`
   - `core/curriculum.py` 新增纯函数 `toggle_unit_line(text, module_id, unit_id, *, done=None, redo=None) -> tuple[str, dict]`（仅单行精准替换，其余字节完全不变）。
   - 新建 `review_tool/api/writes/paths.py`，接入现有写操作开关（`--enable-write`）：写前走 B1 备份 `02-课程体系.md` → 写入 → 用 `parse_curriculum` 回读校验（失败自动回滚）。
   - `api/routes_write.py` 新增 `POST /api/paths/{key}/toggle`（支持 `dry_run=true` 返回行级 diff）。
