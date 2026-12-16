@@ -183,6 +183,11 @@ class PathTogglePlanIn(BaseModel):
     redo: bool | None = None
 
 
+class CardReviewIn(BaseModel):
+    rating: str
+    reviewed_on: str | None = None
+
+
 def build_router(*, db_path: str | None = None, fetch=None, env=None, client=None,
                  mode: str | None = None, backup_dir: str | None = None,
                  tokens: wo.TokenStore | None = None, cu_client=None,
@@ -377,6 +382,16 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
             dry_run=body.dry_run,
             paths_dir=paths_dir,
             backup_dir=backup_dir,
+        )
+
+    @paths_write.post("/cards/{card_key}/review")
+    def post_card_review(card_key: str, body: CardReviewIn) -> dict[str, Any]:
+        """卡片翻卡评分（LP-N2）；写 ``learning_cards`` + ``card_reviews``。"""
+        return wo.review_card(
+            card_key,
+            body.rating,
+            db_path=db_path,
+            reviewed_on=body.reviewed_on,
         )
 
     root.include_router(router)

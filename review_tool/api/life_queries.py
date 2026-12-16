@@ -155,6 +155,23 @@ def path_docs(key: str, *, paths_dir: str | None = None) -> dict[str, Any]:
     return _pack(data, "\n\n".join(text_parts))
 
 
+def path_cards_due(
+    conn,
+    key: str,
+    as_of: str | None = None,
+    *,
+    paths_dir: str | None = None,
+) -> dict[str, Any]:
+    """单路径到期卡片（只读）；路径不存在 404。"""
+    from ..pipeline.paths import load_path
+    from ..reports import path as m
+
+    if load_path(key, root=paths_dir) is None:
+        raise QueryError(404, "not_found", f"未找到路径: {key}")
+    data = m.collect_cards_due(conn, key, as_of=as_of)
+    return _pack(data, m.render_cards_due(data))
+
+
 def promises(conn, start: str | None = None, end: str | None = None) -> dict[str, Any]:
     """= ``promises [START [END]]``（只给 start 时 end=start，与 CLI 一致）。"""
     from ..reports import promises as m

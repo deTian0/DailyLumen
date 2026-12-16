@@ -7,7 +7,12 @@ from __future__ import annotations
 from typing import Any
 
 
-def default_routers(*, db_path: str | None = None, write_enabled: bool = False) -> list[Any]:
+def default_routers(
+    *,
+    db_path: str | None = None,
+    write_enabled: bool = False,
+    paths_dir: str | None = None,
+) -> list[Any]:
     from .routes_ai import build_router as ai_router
     from .routes_clickup import build_router as clickup_router
     from .routes_intake import build_router as intake_router
@@ -18,7 +23,7 @@ def default_routers(*, db_path: str | None = None, write_enabled: bool = False) 
     routers = [
         clickup_router(db_path=db_path),
         reports_router(db_path=db_path),
-        life_router(db_path=db_path),
+        life_router(db_path=db_path, paths_dir=paths_dir),
         ai_router(db_path=db_path),
         llm_payload_router(),
         # preview 只读可在只读模式挂载；confirm 仅 write_enabled 时注册
@@ -28,5 +33,5 @@ def default_routers(*, db_path: str | None = None, write_enabled: bool = False) 
         # W9：写接口只在 serve --enable-write 时挂载；默认只读启动根本不存在这些路由
         from .routes_write import build_router as write_router
 
-        routers.append(write_router(db_path=db_path))
+        routers.append(write_router(db_path=db_path, paths_dir=paths_dir))
     return routers

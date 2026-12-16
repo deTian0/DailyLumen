@@ -227,10 +227,23 @@ function PathRow({ path, date, writable, onOpenDocs }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [busyKey, setBusyKey] = useState(null)
+  const [dueCount, setDueCount] = useState(null)
   const prog = path.progress || {}
   const pace = path.pace || {}
   const corePct = prog.core_pct
   const barPct = Math.max(0, Math.min(100, Number(prog.pct) || 0))
+
+  useEffect(() => {
+    let cancelled = false
+    api.life(`paths/${encodeURIComponent(path.key)}/cards/due`, date ? { date } : {})
+      .then((res) => {
+        if (!cancelled) setDueCount(Number(res?.data?.count) || 0)
+      })
+      .catch(() => {
+        if (!cancelled) setDueCount(null)
+      })
+    return () => { cancelled = true }
+  }, [path.key, date])
 
   async function toggle() {
     const next = !open
@@ -272,6 +285,9 @@ function PathRow({ path, date, writable, onOpenDocs }) {
         <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
           <StatusMark tone={STATUS_TONE[path.status] || 'muted'} label={path.status || 'active'} />
           <StatusMark tone={PACE_TONE[pace.label] || 'muted'} label={pace.label || '—'} />
+          {dueCount > 0 ? (
+            <StatusMark tone="amber" label={`到期 ${dueCount}`} />
+          ) : null}
         </div>
       </div>
       <div className="hint" style={{ marginBottom: 6 }}>

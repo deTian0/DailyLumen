@@ -76,6 +76,10 @@ class TestExampleDb(unittest.TestCase):
             self.conn.execute("SELECT COUNT(*) FROM nutrition_items").fetchone()[0], 0)
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM promises").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM learning_cards").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM card_reviews").fetchone()[0], 0)
 
     def test_body_metrics_table_present(self):
         """v5：空模板必须带 body_metrics（含 CHECK）。"""
@@ -130,6 +134,22 @@ class TestExampleDb(unittest.TestCase):
         self.assertIn("'clickup'", ddl)
         self.assertIn("'self'", ddl)
         self.assertIn("'course'", ddl)
+
+    def test_learning_cards_tables_present(self):
+        """v19：空模板必须带 learning_cards / card_reviews。"""
+        from review_tool.storage.schema_defs import (
+            CARD_REVIEWS_COLUMNS,
+            LEARNING_CARDS_COLUMNS,
+        )
+
+        lc = [r[1] for r in self.conn.execute("PRAGMA table_info(learning_cards)")]
+        self.assertEqual(lc, LEARNING_CARDS_COLUMNS)
+        cr = [r[1] for r in self.conn.execute("PRAGMA table_info(card_reviews)")]
+        self.assertEqual(cr, CARD_REVIEWS_COLUMNS)
+        ddl = _ddl(self.conn, "card_reviews")
+        self.assertIn("'会'", ddl)
+        self.assertIn("'模糊'", ddl)
+        self.assertIn("'不会'", ddl)
 
     def test_nutrition_items_table_present(self):
         """v9：空模板必须带 nutrition_items（餐次 CHECK + 可重建的 seq）。"""

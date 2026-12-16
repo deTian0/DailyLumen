@@ -320,3 +320,35 @@ CREATE TABLE IF NOT EXISTS experiments (
     created_at    TEXT NOT NULL,
     confirmed_at  TEXT
 );
+
+-- 卡片级间隔重复（v19 / LP-N2）：复习状态归 DB；正文权威在笔记 md ## 卡片
+-- 删卡归档（archived=1），不丢 card_reviews 历史。索引由 db.py 统一创建。
+CREATE TABLE IF NOT EXISTS learning_cards (
+    card_key      TEXT PRIMARY KEY,          -- path_key:unit_id:hash8
+    path_key      TEXT NOT NULL,
+    unit_id       TEXT NOT NULL,
+    question      TEXT NOT NULL,
+    answer        TEXT NOT NULL,
+    source_file   TEXT NOT NULL,             -- 相对路径或文件名
+    stage         INTEGER NOT NULL DEFAULT 0
+        CHECK (stage >= 0),
+    due_date      TEXT NOT NULL,             -- YYYY-MM-DD
+    last_reviewed TEXT,
+    streak        INTEGER NOT NULL DEFAULT 0
+        CHECK (streak >= 0),
+    lapses        INTEGER NOT NULL DEFAULT 0
+        CHECK (lapses >= 0),
+    archived      INTEGER NOT NULL DEFAULT 0
+        CHECK (archived IN (0, 1)),
+    updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS card_reviews (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_key     TEXT NOT NULL,
+    reviewed_at  TEXT NOT NULL,
+    rating       TEXT NOT NULL
+        CHECK (rating IN ('会', '模糊', '不会')),
+    prev_stage   INTEGER NOT NULL,
+    next_stage   INTEGER NOT NULL
+);

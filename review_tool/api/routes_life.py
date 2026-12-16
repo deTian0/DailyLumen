@@ -37,7 +37,7 @@ class DayHelpOut(BaseModel):
     training_day: bool | None = None
 
 
-def build_router(*, db_path: str | None = None) -> APIRouter:
+def build_router(*, db_path: str | None = None, paths_dir: str | None = None) -> APIRouter:
     router = APIRouter(prefix="/api", tags=["life"])
     D = Query(default=None, description="YYYY-MM-DD，省略为库内最新")
 
@@ -69,16 +69,22 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
     @router.get("/paths", response_model=DomainOut)
     def get_paths(date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
-            return lq.paths(conn, date)
+            return lq.paths(conn, date, paths_dir=paths_dir)
 
     @router.get("/paths/{key}", response_model=DomainOut)
     def get_path_detail(key: str, date: str | None = D) -> dict[str, Any]:
         with readonly(db_path) as conn:
-            return lq.path_detail(conn, key, date)
+            return lq.path_detail(conn, key, date, paths_dir=paths_dir)
 
     @router.get("/paths/{key}/docs", response_model=DomainOut)
     def get_path_docs(key: str) -> dict[str, Any]:
-        return lq.path_docs(key)
+        return lq.path_docs(key, paths_dir=paths_dir)
+
+    @router.get("/paths/{key}/cards/due", response_model=DomainOut)
+    def get_path_cards_due(key: str, date: str | None = D) -> dict[str, Any]:
+        """到期卡片列表（只读；LP-N2）。"""
+        with readonly(db_path) as conn:
+            return lq.path_cards_due(conn, key, date, paths_dir=paths_dir)
 
     @router.get("/promises", response_model=DomainOut)
     def get_promises(start: str | None = Query(default=None), end: str | None = Query(default=None)) -> dict[str, Any]:

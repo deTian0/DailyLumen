@@ -63,6 +63,7 @@ describe('PathCard', () => {
   beforeEach(() => {
     api.life.mockReset()
     api.pathToggle.mockReset()
+    api.life.mockResolvedValue({ data: { count: 0, cards: [] }, text: '' })
   })
 
   it('renders empty hint', () => {
@@ -93,6 +94,17 @@ describe('PathCard', () => {
     expect(screen.getByText('完成路径')).toBeTruthy()
   })
 
+  it('shows due badge when cards due', async () => {
+    api.life.mockImplementation((path) => {
+      if (String(path).includes('/cards/due')) {
+        return Promise.resolve({ data: { count: 3, cards: [{}, {}, {}] }, text: '' })
+      }
+      return Promise.resolve({ data: { count: 0, cards: [] }, text: '' })
+    })
+    render(<PathCard paths={[samplePaths[0]]} date="2026-12-16" />)
+    expect(await screen.findByText('到期 3')).toBeTruthy()
+  })
+
   it('opens readonly docs drawer', async () => {
     api.life.mockImplementation((path) => {
       if (String(path).endsWith('/docs')) {
@@ -105,6 +117,9 @@ describe('PathCard', () => {
           },
           text: '',
         })
+      }
+      if (String(path).includes('/cards/due')) {
+        return Promise.resolve({ data: { count: 0, cards: [] }, text: '' })
       }
       return Promise.resolve({ data: { key: 'demo', modules: detailModules }, text: '' })
     })
@@ -120,14 +135,16 @@ describe('PathCard', () => {
   })
 
   it('expands module tree via path detail API', async () => {
-    api.life.mockResolvedValue({
-      data: { key: 'demo', modules: detailModules },
-      text: '',
+    api.life.mockImplementation((path) => {
+      if (String(path).includes('/cards/due')) {
+        return Promise.resolve({ data: { count: 0, cards: [] }, text: '' })
+      }
+      return Promise.resolve({ data: { key: 'demo', modules: detailModules }, text: '' })
     })
     render(<PathCard paths={[samplePaths[0]]} date="2026-12-16" />)
     fireEvent.click(screen.getByRole('button', { name: '展开模块树' }))
-    await waitFor(() => expect(api.life).toHaveBeenCalled())
-    expect(api.life.mock.calls[0][0]).toBe('paths/demo')
+    await waitFor(() => expect(api.life.mock.calls.some((c) => c[0] === 'paths/demo')).toBe(true))
+    expect(api.life.mock.calls.some((c) => c[0] === 'paths/demo')).toBe(true)
     expect(await screen.findByText(/M01 基础/)).toBeTruthy()
     expect(screen.getByText(/U02 乙/)).toBeTruthy()
     // readonly: no checkbox controls
@@ -135,9 +152,11 @@ describe('PathCard', () => {
   })
 
   it('shows writable toggles when health.readonly === false', async () => {
-    api.life.mockResolvedValue({
-      data: { key: 'demo', modules: detailModules },
-      text: '',
+    api.life.mockImplementation((path) => {
+      if (String(path).includes('/cards/due')) {
+        return Promise.resolve({ data: { count: 0, cards: [] }, text: '' })
+      }
+      return Promise.resolve({ data: { key: 'demo', modules: detailModules }, text: '' })
     })
     api.pathToggle.mockResolvedValue({ done: true, redo: true, written: true })
     render(

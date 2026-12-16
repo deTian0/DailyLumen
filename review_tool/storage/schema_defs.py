@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
@@ -89,6 +89,9 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_ds_date_field ON data_sources(date, field)",
     "CREATE INDEX IF NOT EXISTS idx_ds_raw_hash ON data_sources(raw_hash)",
     "CREATE INDEX IF NOT EXISTS idx_au_date ON app_usage(date)",
+    "CREATE INDEX IF NOT EXISTS idx_lc_due ON learning_cards(due_date)",
+    "CREATE INDEX IF NOT EXISTS idx_lc_path ON learning_cards(path_key)",
+    "CREATE INDEX IF NOT EXISTS idx_cr_card ON card_reviews(card_key)",
 ]
 
 # 体征表（v5）：与 schema.sql 对齐；迁移路径在 schema 未跑时也能建表
@@ -375,4 +378,50 @@ EXPERIMENTS_COLUMNS = [
     "id", "title", "metric", "target", "direction",
     "start_date", "end_date", "status", "result_json",
     "created_at", "confirmed_at",
+]
+
+# --- v19：卡片级间隔重复（LP-N2）---------------------------------------------
+# 正文权威在路径 ``笔记/*.md`` 的 ``## 卡片``；本表只存复习状态。
+# 删卡 → archived=1，不丢 card_reviews 历史。
+_LEARNING_CARDS_DDL = """
+CREATE TABLE IF NOT EXISTS learning_cards (
+    card_key      TEXT PRIMARY KEY,
+    path_key      TEXT NOT NULL,
+    unit_id       TEXT NOT NULL,
+    question      TEXT NOT NULL,
+    answer        TEXT NOT NULL,
+    source_file   TEXT NOT NULL,
+    stage         INTEGER NOT NULL DEFAULT 0
+        CHECK (stage >= 0),
+    due_date      TEXT NOT NULL,
+    last_reviewed TEXT,
+    streak        INTEGER NOT NULL DEFAULT 0
+        CHECK (streak >= 0),
+    lapses        INTEGER NOT NULL DEFAULT 0
+        CHECK (lapses >= 0),
+    archived      INTEGER NOT NULL DEFAULT 0
+        CHECK (archived IN (0, 1)),
+    updated_at    TEXT NOT NULL
+)
+"""
+
+_CARD_REVIEWS_DDL = """
+CREATE TABLE IF NOT EXISTS card_reviews (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_key     TEXT NOT NULL,
+    reviewed_at  TEXT NOT NULL,
+    rating       TEXT NOT NULL
+        CHECK (rating IN ('会', '模糊', '不会')),
+    prev_stage   INTEGER NOT NULL,
+    next_stage   INTEGER NOT NULL
+)
+"""
+
+LEARNING_CARDS_COLUMNS = [
+    "card_key", "path_key", "unit_id", "question", "answer", "source_file",
+    "stage", "due_date", "last_reviewed", "streak", "lapses", "archived",
+    "updated_at",
+]
+CARD_REVIEWS_COLUMNS = [
+    "id", "card_key", "reviewed_at", "rating", "prev_stage", "next_stage",
 ]

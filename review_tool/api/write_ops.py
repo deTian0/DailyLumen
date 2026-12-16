@@ -54,6 +54,7 @@ from .writes.keepstrong import (
     plan_ks_set_weight,
 )
 from .writes.keepstrong_sync import plan_keepstrong_sync
+from .writes.cards import review_card
 from .writes.paths import plan_path_toggle, toggle_path_unit
 from .writes.review_md import plan_ai_draft, plan_finalize
 from .writes.vision import (
@@ -83,5 +84,5 @@ __all__ = [
     "plan_task_batch",
     "plan_task_create",
     "plan_task_status", "plan_three_things_draft", "plan_vision", "registered_actions",
-    "toggle_path_unit",
+    "review_card", "toggle_path_unit",
 ]

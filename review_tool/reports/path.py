@@ -1,4 +1,4 @@
-"""学习路径 CLI：list / show / next / check / new / sync-weread / quiz / review-draft / stats。
+"""学习路径 CLI：list / show / next / check / new / sync-weread / quiz / review-draft / stats / cards。
 
 用法:
     python -m review_tool path list [--json]
@@ -10,8 +10,12 @@
     python -m review_tool path quiz <key> --month YYYY-MM [--preview|--apply] [--yes-send] [--provider MODE]
     python -m review_tool path review-draft <key> [--preview|--apply] [--yes-send] [--provider MODE]
     python -m review_tool path stats <key> [--json]
+    python -m review_tool path cards sync [<key>] [--json]
+    python -m review_tool path cards due [<key>] [--json]
+    python -m review_tool path cards review [<key>] [--limit 5] [--json]
 
 进度权威 = ``02-课程体系.md``；不进四维、不催不告警。
+卡片正文权威 = ``笔记/*.md`` ``## 卡片``；复习状态归 DB（LP-N2）。
 """
 from __future__ import annotations
 
@@ -376,6 +380,204 @@ def _print_json(payload: Any) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
+def render_cards_sync(data: dict[str, Any]) -> str:
+    if not data.get("ok") and data.get("error") == "not_found":
+        return f"未找到路径: {data.get('path_key')}"
+    if "results" in data:
+        lines = [
+            f"卡片同步 · {data.get('paths', 0)} 条路径 · "
+            f"入库 {data.get('upserted', 0)} · 归档 {data.get('archived', 0)} · "
+            f"活跃 {data.get('cards', 0)}"
+        ]
+        for r in data.get("results") or []:
+            if not r.get("ok"):
+                lines.append(f"  - {r.get('path_key')}: 失败 ({r.get('error')})")
+                continue
+            lines.append(
+                f"  - {r.get('label') or r.get('path_key')}: "
+                f"+{r.get('upserted', 0)} / 归档 {r.get('archived', 0)} / 活跃 {r.get('cards', 0)}"
+            )
+        return "\n".join(lines)
+    return (
+        f"卡片同步 · {data.get('label') or data.get('path_key')}: "
+        f"入库 {data.get('upserted', 0)} · 归档 {data.get('archived', 0)} · "
+        f"活跃 {data.get('cards', 0)}"
+    )
+
+
+def render_cards_due(data: dict[str, Any]) -> str:
+    cards = data.get("cards") or []
+    head = f"到期卡片 {data.get('count', len(cards))} 张"
+    if data.get("path_key"):
+        head += f" · {data['path_key']}"
+    head += f"（as_of {data.get('as_of')}）"
+    if not cards:
+        return head + "\n（无）"
+    lines = [head]
+    for c in cards:
+        lines.append(
+            f"- [{c.get('stage')}] {c.get('due_date')} · {c.get('unit_id')} · "
+            f"{c.get('question')}  [{c.get('card_key')}]"
+        )
+    return "\n".join(lines)
+
+
+def collect_cards_due(
+    conn,
+    key: str | None = None,
+    *,
+    as_of: str | None = None,
+    limit: int | None = None,
+) -> dict[str, Any]:
+    from ..storage import cards_repo
+
+    day = _as_of(as_of)
+    cards = cards_repo.list_due(
+        conn, path_key=key, as_of=day, limit=limit
+    )
+    return {
+        "as_of": day,
+        "path_key": key,
+        "count": len(cards),
+        "cards": cards,
+    }
+
+
+def _cmd_cards_sync(args, root: str | None) -> int:
+    from ..pipeline.cards_sync import sync_all_cards, sync_path_cards
+    from ..storage.db import init_db
+
+    conn = init_db()
+    try:
+        if args.key:
+            data = sync_path_cards(
+                conn, args.key, root=root, as_of=args.as_of
+            )
+        else:
+            data = sync_all_cards(conn, root=root, as_of=args.as_of)
+    finally:
+        conn.close()
+    if args.json:
+        _print_json(data)
+    else:
+        print(render_cards_sync(data))
+    if not data.get("ok") and data.get("error") == "not_found":
+        return 1
+    return 0
+
+
+def _cmd_cards_due(args, root: str | None) -> int:
+    from ..storage.db import init_db
+
+    # root 仅占位：due 查库，不扫 md
+    del root
+    conn = init_db()
+    try:
+        data = collect_cards_due(conn, args.key, as_of=args.as_of)
+    finally:
+        conn.close()
+    if args.json:
+        _print_json(data)
+    else:
+        print(render_cards_due(data))
+    return 0
+
+
+def _cmd_cards_review(args, root: str | None) -> int:
+    """交互翻卡：打印问句，读入 会/模糊/不会（或 1/2/3）。"""
+    from ..core.cards import RATING_DONT, RATING_FUZZY, RATING_KNOW
+    from ..storage import cards_repo
+    from ..storage.db import init_db
+
+    del root
+    aliases = {
+        "1": RATING_KNOW, "会": RATING_KNOW, "y": RATING_KNOW, "know": RATING_KNOW,
+        "2": RATING_FUZZY, "模糊": RATING_FUZZY, "f": RATING_FUZZY, "fuzzy": RATING_FUZZY,
+        "3": RATING_DONT, "不会": RATING_DONT, "n": RATING_DONT, "dont": RATING_DONT,
+        "q": None, "quit": None, "exit": None, "": None,
+    }
+    conn = init_db()
+    reviewed: list[dict[str, Any]] = []
+    try:
+        due = cards_repo.list_due(
+            conn, path_key=args.key, as_of=args.as_of, limit=args.limit
+        )
+        if args.json and not sys.stdin.isatty():
+            # 非交互 + json：只列出到期卡，不评分
+            _print_json({
+                "as_of": _as_of(args.as_of),
+                "path_key": args.key,
+                "limit": args.limit,
+                "due": due,
+                "reviewed": [],
+                "note": "非交互模式未评分；请在 TTY 下运行或先 sync",
+            })
+            return 0
+        if not due:
+            msg = {"ok": True, "reviewed": [], "message": "无到期卡片"}
+            if args.json:
+                _print_json(msg)
+            else:
+                print("无到期卡片")
+            return 0
+        for i, card in enumerate(due, 1):
+            print(
+                f"\n[{i}/{len(due)}] {card.get('unit_id')} · stage {card.get('stage')}\n"
+                f"问：{card.get('question')}\n"
+                f"（回车显示答案）",
+                flush=True,
+            )
+            try:
+                input()
+            except EOFError:
+                break
+            print(f"答：{card.get('answer')}\n评分：1=会 / 2=模糊 / 3=不会（q 退出）", flush=True)
+            try:
+                raw = input("> ").strip().lower()
+            except EOFError:
+                break
+            rating = aliases.get(raw, raw)
+            if rating is None:
+                break
+            if rating not in {RATING_KNOW, RATING_FUZZY, RATING_DONT}:
+                print(f"跳过（无法识别: {raw}）")
+                continue
+            try:
+                out = cards_repo.review_card(
+                    conn, card["card_key"], rating, reviewed_on=_as_of(args.as_of)
+                )
+                conn.commit()
+            except ValueError as e:
+                print(f"失败: {e}")
+                continue
+            reviewed.append(out)
+            print(
+                f"→ {out['rating']} · stage {out['prev_stage']}→{out['next_stage']} · "
+                f"下次 {out['card'].get('due_date')}"
+            )
+    finally:
+        conn.close()
+    payload = {
+        "ok": True,
+        "reviewed_count": len(reviewed),
+        "reviewed": [
+            {
+                "card_key": r["card"]["card_key"],
+                "rating": r["rating"],
+                "prev_stage": r["prev_stage"],
+                "next_stage": r["next_stage"],
+                "due_date": r["card"].get("due_date"),
+            }
+            for r in reviewed
+        ],
+    }
+    if args.json:
+        _print_json(payload)
+    else:
+        print(f"\n本轮复习 {len(reviewed)} 张")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="path", description="学习路径助手")
     parser.add_argument("--root", default=None, help="学习路径根目录（默认 config）")
@@ -448,6 +650,19 @@ def main(argv: list[str] | None = None) -> int:
     p_stats = sub.add_parser("stats", help="投入校准：预计 vs 实际时长（LP-N5）")
     p_stats.add_argument("key")
     p_stats.add_argument("--json", action="store_true")
+
+    p_cards = sub.add_parser("cards", help="卡片间隔重复（LP-N2）")
+    cards_sub = p_cards.add_subparsers(dest="cards_cmd", required=True)
+    p_cs = cards_sub.add_parser("sync", help="扫描笔记/*.md 同步入库")
+    p_cs.add_argument("key", nargs="?")
+    p_cs.add_argument("--json", action="store_true")
+    p_cd = cards_sub.add_parser("due", help="列出到期卡片")
+    p_cd.add_argument("key", nargs="?")
+    p_cd.add_argument("--json", action="store_true")
+    p_cr = cards_sub.add_parser("review", help="交互翻卡评分")
+    p_cr.add_argument("key", nargs="?")
+    p_cr.add_argument("--limit", type=int, default=5)
+    p_cr.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
     root = args.root
@@ -569,6 +784,16 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(render_review_result(data))
         return 0 if data.get("ok") else 1
+
+    if args.cmd == "cards":
+        if args.cards_cmd == "sync":
+            return _cmd_cards_sync(args, root)
+        if args.cards_cmd == "due":
+            return _cmd_cards_due(args, root)
+        if args.cards_cmd == "review":
+            return _cmd_cards_review(args, root)
+        print(f"未知 cards 子命令: {args.cards_cmd}", file=sys.stderr)
+        return 2
 
     if args.cmd == "stats":
         from ..storage.db import init_db
