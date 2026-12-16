@@ -148,7 +148,7 @@ weekly_hours: 4
   - `parse_learning_section` 调用处传入 `merged_learning_topics()`（可透传可选参数以保持向后兼容与单测隔离）。
   - 测试：补 `tests/pipeline/test_ingest.py` 用例，验证路径别名命中 → 落库 `topic_key = path`、与静态主题冲突时静态优先、无路径目录时行为与历史完全一致。
 
-- [x] **LP-C7 CLI 命令集：`review_tool/reports/path.py` + `__main__.py`**
+- [x] **LP-C7 CLI 命令集：`review_tool/reports/path.py` + `__main__.py`** (commit b07f009)
   - 注册子命令 `path`：
     - `path list [--json]`：列出所有路径状态、进度、主干占比、节奏、下一课；
     - `path show <key> [--json]`：模块树、每模块进度、先修关系、下一课、格式提示；
