@@ -203,6 +203,9 @@ REMIND_RULES: dict[str, Any] = {
 # 写方向：mirror 子命令 local/ → 此目录；读方向：ingest --mirror 从此目录读复盘。
 MIRROR_DIR = SETTINGS.local_mirror_dir
 
+# 学习路径根目录（LP-C5）；可用 DAILYLUMEN_LEARNING_PATHS_DIR 覆盖。
+LEARNING_PATHS_DIR = SETTINGS.learning_paths_dir
+
 # 镜像侧的复盘扫描根（与 INPUT_DIR 同构：mirror/每日复盘/复盘/YYYY-MM/*.md）
 MIRROR_INPUT_DIR = os.path.join(MIRROR_DIR, os.path.basename(INPUT_DIR))
 

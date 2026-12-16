@@ -46,6 +46,9 @@ DEFAULT_CLICKUP_TIMEOUT_S = 60.0
 # 默认指向用户本机 vault；可用 DAILYLUMEN_LOCAL_MIRROR_DIR 覆盖。
 DEFAULT_LOCAL_MIRROR_DIR = ""
 
+# 学习路径根目录（LP-C5）：默认 local/学习路径；可用 DAILYLUMEN_LEARNING_PATHS_DIR 覆盖
+DEFAULT_LEARNING_PATHS_DIR = os.path.join(_LOCAL_DIR, "学习路径")
+
 # DeepSeek（L-1）—— 仅 mode=deepseek 使用；默认与官方 OpenAI 兼容端点对齐
 DEFAULT_LLM_MODE = "workbuddy"
 DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
@@ -66,6 +69,7 @@ _ENV_TO_FIELD: dict[str, str] = {
     "DAILYLUMEN_DB_PATH": "db_path",
     "DAILYLUMEN_HISTORY_SRC": "history_src_dir",
     "DAILYLUMEN_LOCAL_MIRROR_DIR": "local_mirror_dir",
+    "DAILYLUMEN_LEARNING_PATHS_DIR": "learning_paths_dir",
     "KEEPSTRONG_BASE_URL": "keepstrong_base_url",
     "KEEPSTRONG_SKILL_VERSION": "keepstrong_skill_version",
     "KEEPSTRONG_AGENT_NAME": "keepstrong_agent_name",
@@ -159,6 +163,12 @@ class Settings(BaseSettings):
         default=DEFAULT_LOCAL_MIRROR_DIR,
         validation_alias=AliasChoices("DAILYLUMEN_LOCAL_MIRROR_DIR", "local_mirror_dir"),
     )
+    learning_paths_dir: str = Field(
+        default=DEFAULT_LEARNING_PATHS_DIR,
+        validation_alias=AliasChoices(
+            "DAILYLUMEN_LEARNING_PATHS_DIR", "learning_paths_dir"
+        ),
+    )
     keepstrong_base_url: str = DEFAULT_KEEPSTRONG_BASE_URL
     keepstrong_skill_version: str = DEFAULT_KEEPSTRONG_SKILL_VERSION
     keepstrong_agent_name: str = DEFAULT_KEEPSTRONG_AGENT_NAME
@@ -232,6 +242,7 @@ class Settings(BaseSettings):
         "weread_timeout_s",
         "db_path",
         "local_mirror_dir",
+        "learning_paths_dir",
         mode="before",
     )
     @classmethod
@@ -256,6 +267,7 @@ class Settings(BaseSettings):
                 "weread_timeout_s": DEFAULT_WEREAD_TIMEOUT_S,
                 "db_path": _DEFAULT_DB_PATH,
                 "local_mirror_dir": DEFAULT_LOCAL_MIRROR_DIR,
+                "learning_paths_dir": DEFAULT_LEARNING_PATHS_DIR,
             }
             return defaults.get(str(info.field_name), v)
         return v
@@ -311,13 +323,22 @@ class Settings(BaseSettings):
         return [int(p) for p in parts]
 
     @field_validator(
-        "db_path", "keepstrong_cache_dir", "local_mirror_dir", mode="after")
+        "db_path",
+        "keepstrong_cache_dir",
+        "local_mirror_dir",
+        "learning_paths_dir",
+        mode="after",
+    )
     @classmethod
     def _resolve_relative_path(cls, v: str) -> str:
         if not v:
             return v
         s = v.strip()
-        if not os.path.isabs(s):
+        # Windows 盘符路径在 POSIX 上 ``os.path.isabs`` 为假；勿拼仓库根
+        win_abs = len(s) >= 2 and s[0].isalpha() and s[1] == ":" and (
+            len(s) == 2 or s[2] in "/\\"
+        )
+        if not os.path.isabs(s) and not win_abs:
             s = os.path.normpath(os.path.join(_BASE_DIR, s))
         return s
 
@@ -416,6 +437,7 @@ def _settings_from_env_map(merged: Mapping[str, str]) -> Settings:
             "db_path",
             "keepstrong_cache_dir",
             "local_mirror_dir",
+            "learning_paths_dir",
         }:
             if isinstance(raw, str) and raw.strip() == "":
                 continue  # 空 → 用默认

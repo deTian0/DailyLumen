@@ -134,7 +134,7 @@ weekly_hours: 4
     - `validate_curriculum(cur: dict, *, static_keys: set[str] | None = None) -> list[dict]`：校验必填 meta、循环先修、未知先修、重复单元号、与静态主题冲突。
   - 测试：`tests/core/test_curriculum.py`，覆盖正常/容错/全半角/时长格式/先修 DAG/循环先修/跨年日期/暂停与完成状态，**单模块覆盖率 ≥95%**。
 
-- [ ] **LP-C5 路径配置与目录扫描：`settings.py` + `review_tool/pipeline/paths.py`**
+- [x] **LP-C5 路径配置与目录扫描：`settings.py` + `review_tool/pipeline/paths.py`**
   - `review_tool/settings.py` 新增 `learning_paths_dir: str`（env `DAILYLUMEN_LEARNING_PATHS_DIR`，默认 `local/学习路径`，纳入相对路径归一化与敏感字段清单检查）；`review_tool/config.py` 导出 `LEARNING_PATHS_DIR`。
   - 新建 `review_tool/pipeline/paths.py`：
     - `load_paths(root=None) -> list[dict]`：扫描子目录中的 `02-课程体系.md`（根目录不存在返回 `[]`，不报错）；
