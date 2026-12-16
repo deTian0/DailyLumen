@@ -207,7 +207,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "tutor": (_lazy(".reports.tutor"), "tutor [YYYY-MM-DD] [--json] [--paths|--no-paths]"),
     "path": (
         _lazy(".reports.path"),
-        "path list|show|next|check|new|sync-weread … [--json]"),
+        "path list|show|next|check|new|sync-weread|quiz|review-draft … [--json]"),
     "steward": (
         _lazy(".reports.steward"),
         "steward --slot morning|evening|week [日期|ISO周] [--json] [--todo TEXT]"),

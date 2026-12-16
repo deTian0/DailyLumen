@@ -1,4 +1,4 @@
-"""学习路径 CLI：list / show / next / check / new / sync-weread。
+"""学习路径 CLI：list / show / next / check / new / sync-weread / quiz / review-draft。
 
 用法:
     python -m review_tool path list [--json]
@@ -7,6 +7,8 @@
     python -m review_tool path check [<key>] [--json]
     python -m review_tool path new <label> --key <key> [--json]
     python -m review_tool path sync-weread <key> [--apply] [--json]
+    python -m review_tool path quiz <key> --month YYYY-MM [--preview|--apply] [--yes-send] [--provider MODE]
+    python -m review_tool path review-draft <key> [--preview|--apply] [--yes-send] [--provider MODE]
 
 进度权威 = ``02-课程体系.md``；不进四维、不催不告警。
 """
@@ -299,6 +301,43 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--apply", action="store_true", help="实际写入（默认 dry-run）")
     p_sync.add_argument("--json", action="store_true")
 
+    p_quiz = sub.add_parser("quiz", help="AI 辅助月考出题草稿（LP-N4）")
+    p_quiz.add_argument("key")
+    p_quiz.add_argument("--month", required=True, help="YYYY-MM")
+    p_quiz.add_argument(
+        "--preview", action="store_true", help="零写盘，打印脱敏 payload / 草稿预览"
+    )
+    p_quiz.add_argument(
+        "--apply", action="store_true", help="写入检验/YYYY-MM-月考.md（已存在不覆盖）"
+    )
+    p_quiz.add_argument(
+        "--yes-send",
+        action="store_true",
+        help="deepseek 外发确认（须先 --preview 审看；无此旗标则拒绝发送）",
+    )
+    p_quiz.add_argument(
+        "--provider",
+        default=None,
+        help="workbuddy|deepseek（默认跟 DAILYLUMEN_LLM_MODE）",
+    )
+    p_quiz.add_argument("--json", action="store_true")
+
+    p_rev = sub.add_parser("review-draft", help="AI 辅助周检草稿（LP-N4）")
+    p_rev.add_argument("key")
+    p_rev.add_argument("--preview", action="store_true", help="零写盘预览")
+    p_rev.add_argument("--apply", action="store_true", help="追加写入周检.md")
+    p_rev.add_argument(
+        "--yes-send",
+        action="store_true",
+        help="deepseek 外发确认（须先 --preview；无此旗标则拒绝发送）",
+    )
+    p_rev.add_argument(
+        "--provider",
+        default=None,
+        help="workbuddy|deepseek（默认跟 DAILYLUMEN_LLM_MODE）",
+    )
+    p_rev.add_argument("--json", action="store_true")
+
     args = parser.parse_args(argv)
     root = args.root
 
@@ -374,6 +413,51 @@ def main(argv: list[str] | None = None) -> int:
         if not data.get("ok"):
             return 1
         return 0
+
+    if args.cmd == "quiz":
+        from .path_ai import render_quiz_result, run_quiz
+
+        apply = bool(args.apply)
+        preview = bool(args.preview) or not apply
+        if apply and args.preview:
+            print("请只选 --preview 或 --apply 之一（同时给出时以 --apply 为准）", file=sys.stderr)
+        data = run_quiz(
+            args.key,
+            month=args.month,
+            preview=preview and not apply,
+            apply=apply,
+            yes_send=bool(args.yes_send),
+            mode=args.provider,
+            root=root,
+        )
+        if args.json:
+            # 完整 draft/pack 可能很大；json 仍给，但 redacted 保留
+            _print_json(data)
+        else:
+            print(render_quiz_result(data))
+        return 0 if data.get("ok") else 1
+
+    if args.cmd == "review-draft":
+        from .path_ai import render_review_result, run_review_draft
+
+        apply = bool(args.apply)
+        preview = bool(args.preview) or not apply
+        if apply and args.preview:
+            print("请只选 --preview 或 --apply 之一（同时给出时以 --apply 为准）", file=sys.stderr)
+        data = run_review_draft(
+            args.key,
+            preview=preview and not apply,
+            apply=apply,
+            yes_send=bool(args.yes_send),
+            mode=args.provider,
+            root=root,
+            as_of=args.as_of,
+        )
+        if args.json:
+            _print_json(data)
+        else:
+            print(render_review_result(data))
+        return 0 if data.get("ok") else 1
 
     return 2
 

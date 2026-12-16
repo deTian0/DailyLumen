@@ -107,6 +107,8 @@ class TestPathCli(unittest.TestCase):
         text = cli.usage()
         self.assertIn("path ", text)
         self.assertIn("sync-weread", cli.ROUTES["path"][1])
+        self.assertIn("quiz", cli.ROUTES["path"][1])
+        self.assertIn("review-draft", cli.ROUTES["path"][1])
 
     def test_sync_weread_soft_fail_rc0(self):
         # 选材表 + mock soft-fail

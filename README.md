@@ -166,7 +166,7 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `improve-draft [--date D] [--stdout] [--out DIR]`    | 改进点候选取数上下文（默认 stdout 零写盘；`--out` 落骨架；排序须走 life-decision-guide） |
 | `nutrition [YYYY-MM-DD] [--json]`                    | 营养缺口：当日/近窗 vs macro_targets + FOOD_LIB 具体动作 |
 | `tutor [YYYY-MM-DD] [--json] [--paths\|--no-paths]`   | 学习/复习：今日待复习 + 本周主题/投入/产出物；默认附学习路径段（独立指标区，不催不告警） |
-| `path list\|show\|next\|check\|new\|sync-weread … [--json]` | 学习路径：进度/下一课/校验/脚手架/微信读书划线归档（权威=`02-课程体系.md`；目录默认 `local/学习路径`；不进四维/doctor） |
+| `path list\|show\|next\|check\|new\|sync-weread\|quiz\|review-draft … [--json]` | 学习路径：进度/下一课/校验/脚手架/微信读书划线归档/月考与周检 AI 草稿（权威=`02-课程体系.md`；`quiz`/`review-draft` 默认 `--preview` 零写盘；deepseek 外发须 `--yes-send`；不进四维/doctor） |
 | `steward --slot morning\|evening\|week […]`          | 总管家编排：晨间 brief / 夜间复盘指引 / 周度六段合一（只调用既有模块） |
 | `fuse`                                               | 熔断检测：低分双条件（<6 且低于自身 28 日基线 ≥1 分）连续 3 天 + 相对基线偏离（长期低位不算熔断，退出码 0） |
 | `sync-docs [--check]`                                | 把库里的四维分回写到复盘 md（数据块 + 六章表格）            |
