@@ -274,7 +274,11 @@ export default function Life({ toast, health }) {
                 </div>
               )}
               {tab === 'tutor' && res.data.data && (
-                <PathCard paths={res.data.data.paths || []} date={pickedDate || res.data.data.as_of} />
+                <PathCard
+                  paths={res.data.data.paths || []}
+                  date={pickedDate || res.data.data.as_of}
+                  health={health}
+                />
               )}
               {res.data.data && <Highlights id={tab} d={res.data.data} />}
               {tab === 'habits' && (

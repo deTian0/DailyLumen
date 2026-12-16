@@ -14,6 +14,7 @@
 - ``writes/keepstrong_sync`` 练练 → 复盘 md（D1：``keepstrong --write`` 同源；不写库）
 - ``writes/daily_pull`` 夜间采集拉齐（D6：``daily-pull --apply`` 同源；G1）
 - ``writes/drafts``     候选草稿落收件箱（E1 / FR-K3：promise / three-things / improve；不入库）
+- ``writes/paths``      学习路径单元勾选（LP-N1：写 ``02-课程体系.md``；不入库）
 
 ``confirm`` 分派走 ``writes.base`` 的注册表（``@register(action, needs=...)``）。
 """
@@ -53,6 +54,7 @@ from .writes.keepstrong import (
     plan_ks_set_weight,
 )
 from .writes.keepstrong_sync import plan_keepstrong_sync
+from .writes.paths import plan_path_toggle, toggle_path_unit
 from .writes.review_md import plan_ai_draft, plan_finalize
 from .writes.vision import (
     MAX_IMAGE_BYTES,
@@ -77,7 +79,9 @@ __all__ = [
     "plan_keepstrong_sync",
     "plan_ks_create_template",
     "plan_ks_log_body", "plan_ks_plan_command", "plan_ks_replace_template_actions",
-    "plan_ks_schedule", "plan_ks_set_weight", "plan_promise_draft", "plan_task_batch",
+    "plan_ks_schedule", "plan_ks_set_weight", "plan_path_toggle", "plan_promise_draft",
+    "plan_task_batch",
     "plan_task_create",
     "plan_task_status", "plan_three_things_draft", "plan_vision", "registered_actions",
+    "toggle_path_unit",
 ]

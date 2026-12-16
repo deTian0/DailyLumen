@@ -30,8 +30,32 @@ function nextLabel(nxt) {
   return `${nxt.module_id || ''}-${nxt.id || ''} ${nxt.name || ''}${redo}`.trim()
 }
 
-function ModuleTree({ modules }) {
+function ModuleTree({ modules, pathKey, writable, onUnitPatched, busyKey, setBusyKey, setError }) {
   if (!modules?.length) return <p className="muted">暂无模块</p>
+
+  async function toggle(moduleId, unit, patch) {
+    if (!writable || !pathKey) return
+    const bk = `${moduleId}-${unit.id}`
+    setBusyKey(bk)
+    setError(null)
+    try {
+      const res = await api.pathToggle(pathKey, {
+        module_id: moduleId,
+        unit_id: unit.id,
+        dry_run: false,
+        ...patch,
+      })
+      onUnitPatched?.(moduleId, unit.id, {
+        done: res.done,
+        redo: res.redo,
+      })
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
   return (
     <ul className="tday-list" aria-label="模块树">
       {modules.map((m) => (
@@ -45,15 +69,44 @@ function ModuleTree({ modules }) {
             </span>
           </div>
           <ul className="tday-list">
-            {(m.units || []).map((u) => (
-              <li key={`${m.id}-${u.id}`} className="tday-row">
-                <span className="tday-label">
-                  [{u.done ? 'x' : ' '}] {u.id} {u.name}
-                  {u.redo ? ' ⟲' : ''}
-                </span>
-                <span className="muted">{u.hours != null ? `${u.hours}h` : ''}</span>
-              </li>
-            ))}
+            {(m.units || []).map((u) => {
+              const rowBusy = busyKey === `${m.id}-${u.id}`
+              return (
+                <li key={`${m.id}-${u.id}`} className="tday-row">
+                  <span className="tday-label" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    {writable ? (
+                      <>
+                        <input
+                          type="checkbox"
+                          checked={!!u.done}
+                          disabled={rowBusy}
+                          aria-label={`勾选 ${m.id}-${u.id} ${u.name || ''}`}
+                          onChange={(e) => toggle(m.id, u, { done: e.target.checked })}
+                        />
+                        <span>{u.id} {u.name}</span>
+                        <button
+                          type="button"
+                          className="btn-ghost btn-sm"
+                          disabled={rowBusy}
+                          aria-label={`${u.redo ? '取消' : '标记'}薄弱 ${m.id}-${u.id}`}
+                          aria-pressed={!!u.redo}
+                          onClick={() => toggle(m.id, u, { redo: !u.redo })}
+                          title="切换 ⟲ 薄弱标记"
+                        >
+                          ⟲
+                        </button>
+                      </>
+                    ) : (
+                      <span>
+                        [{u.done ? 'x' : ' '}] {u.id} {u.name}
+                        {u.redo ? ' ⟲' : ''}
+                      </span>
+                    )}
+                  </span>
+                  <span className="muted">{u.hours != null ? `${u.hours}h` : ''}</span>
+                </li>
+              )
+            })}
           </ul>
         </li>
       ))}
@@ -61,11 +114,12 @@ function ModuleTree({ modules }) {
   )
 }
 
-function PathRow({ path, date }) {
+function PathRow({ path, date, writable }) {
   const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [busyKey, setBusyKey] = useState(null)
   const prog = path.progress || {}
   const pace = path.pace || {}
   const corePct = prog.core_pct
@@ -85,6 +139,23 @@ function PathRow({ path, date }) {
     } finally {
       setLoading(false)
     }
+  }
+
+  function onUnitPatched(moduleId, unitId, patch) {
+    setDetail((prev) => {
+      if (!prev?.modules) return prev
+      return {
+        ...prev,
+        modules: prev.modules.map((m) => {
+          if (m.id !== moduleId) return m
+          const units = (m.units || []).map((u) => (
+            u.id === unitId ? { ...u, ...patch } : u
+          ))
+          const unitsDone = units.filter((u) => u.done).length
+          return { ...m, units, units_done: unitsDone, units_total: units.length }
+        }),
+      }
+    })
   }
 
   return (
@@ -124,28 +195,41 @@ function PathRow({ path, date }) {
         <div style={{ marginTop: 8 }}>
           {loading ? <Loading label="加载模块…" /> : null}
           {error ? <ErrorBox error={error} onRetry={toggle} /> : null}
-          {detail ? <ModuleTree modules={detail.modules} /> : null}
+          {detail ? (
+            <ModuleTree
+              modules={detail.modules}
+              pathKey={path.key}
+              writable={writable}
+              onUnitPatched={onUnitPatched}
+              busyKey={busyKey}
+              setBusyKey={setBusyKey}
+              setError={setError}
+            />
+          ) : null}
         </div>
       )}
     </article>
   )
 }
 
-export function PathCard({ paths, date }) {
+export function PathCard({ paths, date, health }) {
   const list = paths || []
+  const writable = health?.readonly === false
   if (!list.length) {
     return (
-      <Card title="学习路径" meta="只读">
+      <Card title="学习路径" meta={writable ? '可写' : '只读'}>
         <p className="muted">暂无学习路径。可用 <code>path new</code> 创建骨架。</p>
       </Card>
     )
   }
   return (
     <section aria-label="学习路径卡片">
-      <h2 className="section-title" style={{ fontSize: 15, margin: '0 0 8px' }}>学习路径</h2>
+      <h2 className="section-title" style={{ fontSize: 15, margin: '0 0 8px' }}>
+        学习路径{writable ? '' : '（只读）'}
+      </h2>
       <div style={{ display: 'grid', gap: 10 }}>
         {list.map((p) => (
-          <PathRow key={p.key} path={p} date={date} />
+          <PathRow key={p.key} path={p} date={date} writable={writable} />
         ))}
       </div>
     </section>

@@ -131,6 +131,9 @@ export const api = {
   fuse: (month, o) => json(`/api/fuse${qs({ month })}`, o),
   integrationErrors: (o) => json('/api/integrations/errors', o),
   life: (domain, params, o) => json(`/api/${domain}${qs(params)}`, o),
+  // LP-N1：学习路径单元勾选（仅 --enable-write 时挂载；默认 dry_run）
+  pathToggle: (key, body, o) =>
+    json(`/api/paths/${encodeURIComponent(key)}/toggle`, { ...o, method: 'POST', body }),
   // D2：今日训练日只读状态（练练旁证 + md 是否已同步）
   trainingDay: (date, o) => json(`/api/training-day${qs({ date })}`, o),
   steward: (slot, params, o) => json(`/api/steward/${slot}${qs(params)}`, o),

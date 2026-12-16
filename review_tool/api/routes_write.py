@@ -167,11 +167,30 @@ class ImportFilesIn(BaseModel):
     import_dir: str | None = None
 
 
+class PathToggleIn(BaseModel):
+    module_id: str
+    unit_id: str
+    done: bool | None = None
+    redo: bool | None = None
+    dry_run: bool = True
+
+
+class PathTogglePlanIn(BaseModel):
+    key: str
+    module_id: str
+    unit_id: str
+    done: bool | None = None
+    redo: bool | None = None
+
+
 def build_router(*, db_path: str | None = None, fetch=None, env=None, client=None,
                  mode: str | None = None, backup_dir: str | None = None,
                  tokens: wo.TokenStore | None = None, cu_client=None,
-                 pull_fetch=None, ks_client=None) -> APIRouter:
+                 pull_fetch=None, ks_client=None,
+                 paths_dir: str | None = None) -> APIRouter:
     # pull_fetch(list_id, key) -> tasks：clickup-pull 用（与 habits 的 fetch(path, key) 签名不同）
+    # 容器路由：既挂 /api/write/*，也挂 LP-N1 的 /api/paths/{key}/toggle
+    root = APIRouter()
     router = APIRouter(prefix="/api/write", tags=["write"])
     store = tokens or wo.TokenStore()
 
@@ -331,4 +350,35 @@ def build_router(*, db_path: str | None = None, fetch=None, env=None, client=Non
         day = date or _dt.date.today().isoformat()
         return preview_quick_entry(text, day)
 
-    return router
+    # LP-N1：WriteFlow plan（与直写 /api/paths/{key}/toggle 并存）
+    @router.post("/path-toggle/plan", response_model=PlanOut)
+    def plan_path_toggle(body: PathTogglePlanIn) -> dict[str, Any]:
+        return wo.plan_path_toggle(
+            store,
+            body.key,
+            body.module_id,
+            body.unit_id,
+            done=body.done,
+            redo=body.redo,
+            paths_dir=paths_dir,
+        )
+
+    paths_write = APIRouter(prefix="/api", tags=["paths-write"])
+
+    @paths_write.post("/paths/{key}/toggle")
+    def post_path_toggle(key: str, body: PathToggleIn) -> dict[str, Any]:
+        """受控勾选学习路径单元；默认 dry_run=true 只返回行级 diff。"""
+        return wo.toggle_path_unit(
+            key,
+            body.module_id,
+            body.unit_id,
+            done=body.done,
+            redo=body.redo,
+            dry_run=body.dry_run,
+            paths_dir=paths_dir,
+            backup_dir=backup_dir,
+        )
+
+    root.include_router(router)
+    root.include_router(paths_write)
+    return root

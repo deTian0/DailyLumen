@@ -9,6 +9,7 @@ from . import (  # noqa: F401  （导入即登记）
     ingest,
     keepstrong,
     keepstrong_sync,
+    paths,
     review_md,
     vision,
 )

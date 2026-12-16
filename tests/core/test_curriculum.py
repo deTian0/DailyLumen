@@ -10,6 +10,7 @@ from review_tool.core.curriculum import (
     pace,
     parse_curriculum,
     progress,
+    toggle_unit_line,
     validate_curriculum,
 )
 
@@ -341,6 +342,53 @@ start: 2026-01-01
         self.assertGreaterEqual(len(cur["modules"]), 2)
         issues = validate_curriculum(cur)
         self.assertFalse(any(i["level"] == "error" for i in issues))
+
+
+class TestToggleUnitLine(unittest.TestCase):
+    def test_mark_done_and_preserve_others(self):
+        new, info = toggle_unit_line(SAMPLE, "M01", "U03", done=True)
+        self.assertTrue(info["ok"])
+        self.assertTrue(info["changed"])
+        self.assertTrue(info["done"])
+        self.assertIn("- [x] U03", new)
+        # other lines byte-identical
+        old_lines = SAMPLE.splitlines()
+        new_lines = new.splitlines()
+        self.assertEqual(len(old_lines), len(new_lines))
+        for a, b in zip(old_lines, new_lines, strict=True):
+            if "U03" in a:
+                self.assertNotEqual(a, b)
+            else:
+                self.assertEqual(a, b)
+
+    def test_uncheck_and_noop(self):
+        new, info = toggle_unit_line(SAMPLE, "M01", "U01", done=False)
+        self.assertTrue(info["changed"])
+        self.assertFalse(info["done"])
+        self.assertIn("- [ ] U01", new)
+        same, info2 = toggle_unit_line(SAMPLE, "M01", "U01", done=True)
+        self.assertTrue(info2["ok"])
+        self.assertFalse(info2["changed"])
+        self.assertIs(same, SAMPLE)
+
+    def test_redo_toggle_and_not_found(self):
+        new, info = toggle_unit_line(SAMPLE, "M01", "U03", redo=True)
+        self.assertTrue(info["redo"])
+        self.assertIn("⟲", info["after"])
+        cleared, info2 = toggle_unit_line(new, "M01", "U03", redo=False)
+        self.assertFalse(info2["redo"])
+        self.assertNotIn("⟲", info2["after"])
+        # wrong module / missing unit
+        _, miss = toggle_unit_line(SAMPLE, "M02", "U03", done=True)
+        self.assertFalse(miss["ok"])
+        self.assertEqual(miss["error"], "not_found")
+        _, miss2 = toggle_unit_line(SAMPLE, "M01", "U99", done=True)
+        self.assertFalse(miss2["ok"])
+        # leave flags alone → unchanged
+        same, info3 = toggle_unit_line(SAMPLE, "M01", "U02")
+        self.assertFalse(info3["changed"])
+        self.assertTrue(info3["redo"])
+        self.assertIs(same, SAMPLE)
 
 
 if __name__ == "__main__":

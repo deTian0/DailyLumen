@@ -457,6 +457,114 @@ def pace(
     }
 
 
+def _split_nl(raw: str) -> tuple[str, str]:
+    if raw.endswith("\r\n"):
+        return raw[:-2], "\r\n"
+    if raw.endswith("\n"):
+        return raw[:-1], "\n"
+    if raw.endswith("\r"):
+        return raw[:-1], "\r"
+    return raw, ""
+
+
+def _apply_redo_marker(rest: str, *, want_redo: bool) -> str:
+    """在单元 rest 上增删 ⟲/↻/[redo]，尽量不动其余字符。"""
+    has = ("⟲" in rest) or ("↻" in rest) or ("[redo]" in rest.lower())
+    if want_redo and has:
+        return rest
+    if not want_redo and not has:
+        return rest
+    if not want_redo:
+        out = rest.replace("⟲", "").replace("↻", "")
+        out = re.sub(r"\[redo\]", "", out, flags=re.I)
+        # 去掉标记留下的多余尾随空白，但保留 rest 内部原有单空格结构
+        out = re.sub(r"[ \t]+$", "", out)
+        out = re.sub(r"[ \t]{2,}", " ", out)
+        return out
+    # want_redo and not has → 追加标准标记
+    core = re.sub(r"[ \t]+$", "", rest)
+    return f"{core} ⟲" if core else "⟲"
+
+
+def toggle_unit_line(
+    text: str,
+    module_id: str,
+    unit_id: str,
+    *,
+    done: bool | None = None,
+    redo: bool | None = None,
+) -> tuple[str, dict]:
+    """仅替换指定模块下匹配单元的勾选 / ⟲；其余字节不变。零 I/O。
+
+    ``done`` / ``redo`` 为 ``None`` 时保留原标记。找不到 → 原文 +
+    ``{ok: False, error: "not_found", ...}``；找到则返回替换后文本与详情
+    （含 ``changed``：结果行与原行相同则为 False）。
+    """
+    mid = str(module_id or "").strip()
+    uid = str(unit_id or "").strip()
+    src = text if text is not None else ""
+    not_found = {
+        "ok": False,
+        "error": "not_found",
+        "module_id": mid,
+        "unit_id": uid,
+    }
+    if not mid or not uid:
+        return src, not_found
+
+    lines = src.splitlines(keepends=True)
+    current: str | None = None
+    for idx, raw in enumerate(lines):
+        body, nl = _split_nl(raw)
+        stripped = body.strip()
+        if stripped.startswith("##"):
+            m = _MODULE_RE.match(stripped)
+            current = m.group("id") if m else None
+            continue
+
+        um = _UNIT_RE.match(body)
+        if not um:
+            continue
+        if current != mid or um.group("id") != uid:
+            continue
+
+        mark = um.group("mark")
+        was_done = mark.lower() == "x"
+        rest = um.group("rest")
+        _name, _hours, _material, was_redo = _parse_unit_rest(rest)
+
+        new_done = was_done if done is None else bool(done)
+        new_redo = was_redo if redo is None else bool(redo)
+        new_mark = mark if done is None else ("x" if new_done else " ")
+        new_rest = rest if redo is None else _apply_redo_marker(rest, want_redo=new_redo)
+
+        prefix = body[: um.start("mark")]
+        between = body[um.end("mark") : um.start("rest")]
+        trail = body[um.end("rest") :]
+        after = f"{prefix}{new_mark}{between}{new_rest}{trail}"
+        before = body
+        changed = before != after
+        if changed:
+            new_lines = list(lines)
+            new_lines[idx] = after + nl
+            new_text = "".join(new_lines)
+        else:
+            new_text = src
+        return new_text, {
+            "ok": True,
+            "changed": changed,
+            "module_id": mid,
+            "unit_id": uid,
+            "before": before,
+            "after": after,
+            "line": idx + 1,
+            "done": new_done,
+            "redo": new_redo,
+        }
+
+    return src, not_found
+
+
 def catalog_entry(meta: dict) -> dict | None:
     """生成主题目录条目；无 path 返回 None。"""
     meta = meta or {}

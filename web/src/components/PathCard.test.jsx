@@ -5,6 +5,7 @@ import { PathCard } from './PathCard'
 vi.mock('../lib/api', () => ({
   api: {
     life: vi.fn(),
+    pathToggle: vi.fn(),
   },
 }))
 
@@ -23,9 +24,25 @@ const samplePaths = [
   },
 ]
 
+const detailModules = [
+  {
+    id: 'M01',
+    name: '基础',
+    elective: false,
+    prereqs: [],
+    units_done: 1,
+    units_total: 2,
+    units: [
+      { id: 'U01', name: '甲', done: true, redo: false, hours: 1 },
+      { id: 'U02', name: '乙', done: false, redo: true, hours: 1 },
+    ],
+  },
+]
+
 describe('PathCard', () => {
   beforeEach(() => {
     api.life.mockReset()
+    api.pathToggle.mockReset()
   })
 
   it('renders empty hint', () => {
@@ -43,23 +60,7 @@ describe('PathCard', () => {
 
   it('expands module tree via path detail API', async () => {
     api.life.mockResolvedValue({
-      data: {
-        key: 'demo',
-        modules: [
-          {
-            id: 'M01',
-            name: '基础',
-            elective: false,
-            prereqs: [],
-            units_done: 1,
-            units_total: 2,
-            units: [
-              { id: 'U01', name: '甲', done: true, redo: false, hours: 1 },
-              { id: 'U02', name: '乙', done: false, redo: true, hours: 1 },
-            ],
-          },
-        ],
-      },
+      data: { key: 'demo', modules: detailModules },
       text: '',
     })
     render(<PathCard paths={samplePaths} date="2026-12-16" />)
@@ -68,5 +69,38 @@ describe('PathCard', () => {
     expect(api.life.mock.calls[0][0]).toBe('paths/demo')
     expect(await screen.findByText(/M01 基础/)).toBeTruthy()
     expect(screen.getByText(/U02 乙/)).toBeTruthy()
+    // readonly: no checkbox controls
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('shows writable toggles when health.readonly === false', async () => {
+    api.life.mockResolvedValue({
+      data: { key: 'demo', modules: detailModules },
+      text: '',
+    })
+    api.pathToggle.mockResolvedValue({ done: true, redo: true, written: true })
+    render(
+      <PathCard paths={samplePaths} date="2026-12-16" health={{ readonly: false }} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '展开模块树' }))
+    const box = await screen.findByRole('checkbox', { name: /勾选 M01-U02/ })
+    expect(box).toBeTruthy()
+    fireEvent.click(box)
+    await waitFor(() => expect(api.pathToggle).toHaveBeenCalled())
+    expect(api.pathToggle.mock.calls[0][0]).toBe('demo')
+    expect(api.pathToggle.mock.calls[0][1]).toMatchObject({
+      module_id: 'M01',
+      unit_id: 'U02',
+      done: true,
+      dry_run: false,
+    })
+
+    api.pathToggle.mockResolvedValue({ done: true, redo: false, written: true })
+    fireEvent.click(screen.getByRole('button', { name: /取消薄弱 M01-U02/ }))
+    await waitFor(() => expect(api.pathToggle).toHaveBeenCalledTimes(2))
+    expect(api.pathToggle.mock.calls[1][1]).toMatchObject({
+      redo: false,
+      dry_run: false,
+    })
   })
 })
