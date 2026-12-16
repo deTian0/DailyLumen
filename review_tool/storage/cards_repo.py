@@ -237,6 +237,7 @@ def review_card(
     )
     updated = get_card(conn, card_key)
     assert updated is not None
+    assert cur.lastrowid is not None
     return {
         "card": updated,
         "review_id": int(cur.lastrowid),

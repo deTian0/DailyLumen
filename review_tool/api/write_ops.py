@@ -27,6 +27,7 @@ from .writes.base import (
     confirm,
     registered_actions,
 )
+from .writes.cards import review_card
 from .writes.clickup import (
     MAX_BATCH,
     plan_clickup_habit,
@@ -54,7 +55,6 @@ from .writes.keepstrong import (
     plan_ks_set_weight,
 )
 from .writes.keepstrong_sync import plan_keepstrong_sync
-from .writes.cards import review_card
 from .writes.paths import plan_path_toggle, toggle_path_unit
 from .writes.review_md import plan_ai_draft, plan_finalize
 from .writes.vision import (
