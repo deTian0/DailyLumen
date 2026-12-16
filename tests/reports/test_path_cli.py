@@ -106,6 +106,37 @@ class TestPathCli(unittest.TestCase):
         self.assertTrue(cli.ROUTES["path"][1].startswith("path "))
         text = cli.usage()
         self.assertIn("path ", text)
+        self.assertIn("sync-weread", cli.ROUTES["path"][1])
+
+    def test_sync_weread_soft_fail_rc0(self):
+        # 选材表 + mock soft-fail
+        mat = (
+            "| 模块 | 角色 | 材料 | 版本/译者或讲者 | 链接 | 核实日期 | 微信读书 | 替代方案 |\n"
+            "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+            "| M01 | 主 | 某书 | | | 未核实 | 未查 | |\n"
+        )
+        Path(self.root, "demo", "选材表.md").write_bytes(mat.encode("utf-8"))
+
+        class _Boom:
+            def notebooks(self, *a, **k):
+                from review_tool.integrations.weread import CredError
+
+                raise CredError("missing")
+
+            def bookmarklist(self, *a, **k):
+                raise AssertionError("should not call")
+
+        from review_tool.pipeline import weread_archive as wa
+
+        orig = wa.client_from_settings
+        wa.client_from_settings = lambda **kw: _Boom()  # type: ignore[assignment]
+        try:
+            rc, out, _ = self._run(["sync-weread", "demo", "--json"])
+        finally:
+            wa.client_from_settings = orig  # type: ignore[assignment]
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertTrue(data.get("soft_fail"))
 
 
 if __name__ == "__main__":

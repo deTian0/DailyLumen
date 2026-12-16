@@ -49,6 +49,32 @@ class TestWeReadClient(unittest.TestCase):
         with self.assertRaises(WeReadError):
             c.readdata_detail(mode="weekly")
 
+    def test_notebooks_and_bookmarklist(self):
+        seen = []
+
+        def opener(req, timeout=0):
+            body = json.loads(req.data.decode("utf-8"))
+            seen.append(body)
+            if body["api_name"] == "/user/notebooks":
+                return _Resp(
+                    {"errcode": 0, "books": [], "hasMore": 0, "lastSort": body.get("lastSort")}
+                )
+            if body["api_name"] == "/book/bookmarklist":
+                return _Resp({"errcode": 0, "updated": [{"bookmarkId": "x"}]})
+            return _Resp({"errcode": 0})
+
+        c = Client("wrk-test", opener=opener)
+        nb = c.notebooks(count=50, last_sort=99)
+        self.assertEqual(nb.get("books"), [])
+        self.assertEqual(seen[0]["api_name"], "/user/notebooks")
+        self.assertEqual(seen[0]["count"], 50)
+        self.assertEqual(seen[0]["lastSort"], 99)
+        self.assertNotIn("params", seen[0])
+
+        bl = c.bookmarklist("book-1")
+        self.assertEqual(bl["updated"][0]["bookmarkId"], "x")
+        self.assertEqual(seen[1]["bookId"], "book-1")
+
 
 if __name__ == "__main__":
     unittest.main()

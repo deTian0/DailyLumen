@@ -29,7 +29,7 @@
     python -m review_tool week-done [ISO周] [--json]
     python -m review_tool nutrition  [YYYY-MM-DD] [--json]
     python -m review_tool tutor      [YYYY-MM-DD] [--json]
-    python -m review_tool path       list|show|next|check|new … [--json]
+    python -m review_tool path       list|show|next|check|new|sync-weread … [--json]
     python -m review_tool steward    --slot morning|evening|week […]
     python -m review_tool fuse
     python -m review_tool sync-docs  [--check]
@@ -207,7 +207,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "tutor": (_lazy(".reports.tutor"), "tutor [YYYY-MM-DD] [--json] [--paths|--no-paths]"),
     "path": (
         _lazy(".reports.path"),
-        "path list|show|next|check|new … [--json]"),
+        "path list|show|next|check|new|sync-weread … [--json]"),
     "steward": (
         _lazy(".reports.steward"),
         "steward --slot morning|evening|week [日期|ISO周] [--json] [--todo TEXT]"),

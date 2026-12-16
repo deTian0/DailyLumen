@@ -1,4 +1,4 @@
-"""学习路径 CLI：list / show / next / check / new（只读展示 + 脚手架）。
+"""学习路径 CLI：list / show / next / check / new / sync-weread。
 
 用法:
     python -m review_tool path list [--json]
@@ -6,6 +6,7 @@
     python -m review_tool path next [<key>] [--n 3] [--json]
     python -m review_tool path check [<key>] [--json]
     python -m review_tool path new <label> --key <key> [--json]
+    python -m review_tool path sync-weread <key> [--apply] [--json]
 
 进度权威 = ``02-课程体系.md``；不进四维、不催不告警。
 """
@@ -238,6 +239,30 @@ def render_check(data: dict) -> str:
     return "\n".join(lines)
 
 
+def render_sync_weread(data: dict) -> str:
+    lines = [
+        f"path sync-weread [{data.get('key')}] · "
+        f"{'apply' if data.get('apply') else 'dry-run'} · "
+        f"新增 {data.get('new_total', 0)}"
+    ]
+    if data.get("soft_fail"):
+        lines.append(f"soft-fail: {data.get('message') or ''}")
+    elif data.get("message"):
+        lines.append(str(data.get("message")))
+    for b in data.get("books") or []:
+        if b.get("skipped"):
+            lines.append(
+                f"- {b.get('title')} · 跳过（{b.get('skip_reason') or '—'}）"
+            )
+            continue
+        flag = "已写入" if b.get("written") else ("将新增" if b.get("new") else "无新增")
+        lines.append(
+            f"- {b.get('title')} [{b.get('book_id')}] · {flag} {b.get('new', 0)}"
+            f"（已有跳过 {b.get('skipped_existing', 0)}）"
+        )
+    return "\n".join(lines)
+
+
 def _print_json(payload: Any) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
@@ -268,6 +293,11 @@ def main(argv: list[str] | None = None) -> int:
     p_new.add_argument("label")
     p_new.add_argument("--key", required=True)
     p_new.add_argument("--json", action="store_true")
+
+    p_sync = sub.add_parser("sync-weread", help="微信读书划线归档到路径笔记")
+    p_sync.add_argument("key")
+    p_sync.add_argument("--apply", action="store_true", help="实际写入（默认 dry-run）")
+    p_sync.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
     root = args.root
@@ -328,6 +358,21 @@ def main(argv: list[str] | None = None) -> int:
             _print_json(payload)
         else:
             print(f"已创建: {dest}")
+        return 0
+
+    if args.cmd == "sync-weread":
+        from ..pipeline.weread_archive import sync_path_weread
+
+        data = sync_path_weread(args.key, apply=bool(args.apply), root=root)
+        if args.json:
+            _print_json(data)
+        else:
+            print(render_sync_weread(data))
+        # soft-fail / dry-run / apply success → 0；仅路径/选材表缺失等硬错误非 0
+        if data.get("soft_fail"):
+            return 0
+        if not data.get("ok"):
+            return 1
         return 0
 
     return 2

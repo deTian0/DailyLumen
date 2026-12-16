@@ -130,6 +130,21 @@ class Client:
             params["baseTime"] = int(base_time)
         return self.call("/readdata/detail", **params)
 
+    def notebooks(
+        self,
+        count: int = 100,
+        last_sort: int | None = None,
+    ) -> dict:
+        """笔记本概览 ``/user/notebooks``；``last_sort`` 映射为平铺 ``lastSort``。"""
+        params: dict[str, Any] = {"count": int(count)}
+        if last_sort is not None:
+            params["lastSort"] = int(last_sort)
+        return self.call("/user/notebooks", **params)
+
+    def bookmarklist(self, book_id: str) -> dict:
+        """单本划线列表 ``/book/bookmarklist``（``updated[]``）。"""
+        return self.call("/book/bookmarklist", bookId=str(book_id))
+
 
 def client_from_settings(*,
                         env=None,
