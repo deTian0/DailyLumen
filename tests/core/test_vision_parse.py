@@ -11,6 +11,7 @@ from review_tool.core.vision_parse import (
     parse_cn_date,
     parse_duration_cn,
     parse_hhmm,
+    parse_regularity_cn,
 )
 from review_tool.core.vision_templates import MI_SLEEP_DAY, SCREEN_TIME_DAY
 
@@ -49,6 +50,29 @@ class TestParseHhmm(unittest.TestCase):
         self.assertIsNone(parse_hhmm("abc"))
 
 
+class TestParseRegularityCn(unittest.TestCase):
+    def test_late_early_minutes(self):
+        self.assertEqual(parse_regularity_cn("晚15分钟"), 15)
+        self.assertEqual(parse_regularity_cn("早41分钟"), -41)
+        self.assertEqual(parse_regularity_cn("迟20分"), 20)
+
+    def test_hours_and_spaces(self):
+        self.assertEqual(parse_regularity_cn("晚 1 小时 5 分钟"), 65)
+        self.assertEqual(parse_regularity_cn("早1小时"), -60)
+        self.assertEqual(parse_regularity_cn("晚2小时30分钟"), 150)
+
+    def test_plain_signed_int(self):
+        self.assertEqual(parse_regularity_cn("+15"), 15)
+        self.assertEqual(parse_regularity_cn("-41"), -41)
+        self.assertEqual(parse_regularity_cn("15"), 15)
+
+    def test_labels_and_bad(self):
+        self.assertIsNone(parse_regularity_cn("较不规律"))
+        self.assertIsNone(parse_regularity_cn("规律"))
+        self.assertIsNone(parse_regularity_cn(""))
+        self.assertIsNone(parse_regularity_cn(None))  # type: ignore[arg-type]
+
+
 class TestCompleteYear(unittest.TestCase):
     def test_same_year(self):
         self.assertEqual(complete_year(12, 11, "2026-12-14"), "2026-12-11")
@@ -77,6 +101,8 @@ class TestNormalizeModelJson(unittest.TestCase):
             "深睡占比": "20%",
             "清醒次数": "2次",
             "睡眠质量": 61,
+            "睡眠效率": "89%",
+            "入睡规律性": "晚15分钟",
             "数据来源": "Xiaomi Watch 5",
             "nonsense": 1,
         }
@@ -90,9 +116,24 @@ class TestNormalizeModelJson(unittest.TestCase):
         self.assertEqual(by["deep_sleep_pct"].value, 20.0)
         self.assertEqual(by["awake_count"].value, 2)
         self.assertEqual(by["sleep_quality"].value, 61)
+        self.assertEqual(by["sleep_efficiency_pct"].value, 89.0)
+        self.assertEqual(by["bedtime_dev_min"].value, 15)
         self.assertEqual(by["source_device"].value, "Xiaomi Watch 5")
         self.assertNotIn("nonsense", by)
         self.assertEqual(by["sleep_h"].source_kind, SourceKind.SCREENSHOT)
+
+    def test_bedtime_dev_early(self):
+        raw = {
+            "date": "2026-12-02",
+            "sleep_h": 7.0,
+            "bedtime": "22:30",
+            "入睡偏差_min": "早41分钟",
+        }
+        recs = normalize_model_json(
+            raw, MI_SLEEP_DAY, shot_date="2026-12-03", source_name="fixture"
+        )
+        by = {r.field: r for r in recs}
+        self.assertEqual(by["bedtime_dev_min"].value, -41)
 
     def test_screen_without_year(self):
         raw = {"date": "12月11日", "phone_h": "9小时38分钟"}

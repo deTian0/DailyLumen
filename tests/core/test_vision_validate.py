@@ -94,6 +94,42 @@ class TestValidateSleep(unittest.TestCase):
         self.assertIn(report.level, {Level.WARN, Level.REJECT})
         self.assertTrue("suspicious_sleep" in report.codes() or "range_low" in report.codes())
 
+    def test_low_efficiency_warn(self):
+        recs = _sleep_ok() + [_r("sleep_efficiency_pct", 42.0, unit="%")]
+        report = validate_records(
+            recs, MI_SLEEP_DAY, shot_date="2026-12-03", today="2026-12-14",
+        )
+        self.assertEqual(report.level, Level.WARN)
+        self.assertIn("low_sleep_efficiency", report.codes())
+
+    def test_efficiency_mismatch_warn(self):
+        # 在床 6h（01:22→07:22），睡眠 6.07h → 期望效率 ≈100；给 70 → mismatch
+        recs = _sleep_ok() + [
+            _r("wake_time", "07:22"),
+            _r("sleep_efficiency_pct", 70.0, unit="%"),
+        ]
+        report = validate_records(
+            recs, MI_SLEEP_DAY, shot_date="2026-12-03", today="2026-12-14",
+        )
+        self.assertIn("efficiency_mismatch", report.codes())
+
+    def test_efficiency_no_recompute_without_wake(self):
+        recs = _sleep_ok() + [_r("sleep_efficiency_pct", 89.0, unit="%")]
+        report = validate_records(
+            recs, MI_SLEEP_DAY, shot_date="2026-12-03", today="2026-12-14",
+            total_sleep_alt=6.07, legend_has_awake=True,
+        )
+        self.assertNotIn("efficiency_mismatch", report.codes())
+        self.assertEqual(report.level, Level.OK)
+
+    def test_bedtime_dev_out_of_range_suspicious(self):
+        recs = _sleep_ok() + [_r("bedtime_dev_min", 240)]
+        report = validate_records(
+            recs, MI_SLEEP_DAY, shot_date="2026-12-03", today="2026-12-14",
+        )
+        self.assertEqual(report.level, Level.WARN)
+        self.assertIn("suspicious_bedtime_dev", report.codes())
+
     def test_required_missing(self):
         recs = [r for r in _sleep_ok() if r.field != "bedtime"]
         report = validate_records(

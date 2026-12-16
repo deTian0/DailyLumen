@@ -72,6 +72,40 @@ def _parse_date(s: str) -> datetime | None:
         return None
 
 
+def _hhmm_to_minutes(value: object) -> int | None:
+    """``HH:MM`` 或距 00:00 分钟数 → 分钟；失败返回 None。"""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str) and ":" in value:
+        parts = value.split(":")
+        if len(parts) != 2:
+            return None
+        try:
+            h, m = int(parts[0]), int(parts[1])
+        except ValueError:
+            return None
+        if not (0 <= h <= 23 and 0 <= m <= 59):
+            return None
+        return h * 60 + m
+    return None
+
+
+def _time_in_bed_h(by: dict[str, Record]) -> float | None:
+    """由 bedtime + wake_time 推在床时长（小时）；缺任一侧返回 None。"""
+    if "bedtime" not in by or "wake_time" not in by:
+        return None
+    bt = _hhmm_to_minutes(by["bedtime"].value)
+    wt = _hhmm_to_minutes(by["wake_time"].value)
+    if bt is None or wt is None:
+        return None
+    delta = wt - bt
+    if delta <= 0:
+        delta += 24 * 60  # 跨午夜
+    return round(delta / 60.0, 4)
+
+
 def validate_records(
     records: Sequence[Record],
     template: TemplateSpec,
@@ -131,7 +165,7 @@ def validate_records(
         if spec.name not in by or spec.name == "date":
             continue
         rec = by[spec.name]
-        if spec.type in {"duration_h", "float", "pct", "int"}:
+        if spec.type in {"duration_h", "float", "pct", "int", "regularity_min"}:
             num = _as_float(rec.value)
             if num is None:
                 findings.append(Finding(
@@ -141,18 +175,20 @@ def validate_records(
                     message=f"{spec.name}={rec.value!r} 无法解析为数值",
                 ))
                 continue
+            # 入睡偏差：超出 ±180 标 suspicious（warn），不 reject
+            soft_suspicious = spec.name == "bedtime_dev_min"
             if spec.min is not None and num < spec.min:
                 findings.append(Finding(
                     field=spec.name,
-                    level=Level.REJECT,
-                    code="range_low",
+                    level=Level.WARN if soft_suspicious else Level.REJECT,
+                    code="suspicious_bedtime_dev" if soft_suspicious else "range_low",
                     message=f"{spec.name}={num} 低于下限 {spec.min}",
                 ))
             if spec.max is not None and num > spec.max:
                 findings.append(Finding(
                     field=spec.name,
-                    level=Level.REJECT,
-                    code="range_high",
+                    level=Level.WARN if soft_suspicious else Level.REJECT,
+                    code="suspicious_bedtime_dev" if soft_suspicious else "range_high",
                     message=f"{spec.name}={num} 高于上限 {spec.max}",
                 ))
         if spec.type == "hhmm" and isinstance(rec.value, str):
@@ -255,6 +291,33 @@ def validate_records(
                     code="suspicious_sleep",
                     message=f"睡眠时长 {sh}h 异常，须人工确认",
                 ))
+
+    # R1.3：睡眠效率一致性 / 低效率 warn
+    if "sleep_efficiency_pct" in by:
+        eff = _as_float(by["sleep_efficiency_pct"].value)
+        if eff is not None:
+            if eff < 50.0:
+                findings.append(Finding(
+                    field="sleep_efficiency_pct",
+                    level=Level.WARN,
+                    code="low_sleep_efficiency",
+                    message=f"睡眠效率 {eff}% <50，须人工确认",
+                ))
+            # 可复算时：效率 ≈ 睡眠时长 ÷ 在床时长
+            tib_h = _time_in_bed_h(by)
+            sh = _as_float(by["sleep_h"].value) if "sleep_h" in by else None
+            if tib_h is not None and tib_h > 0 and sh is not None and sh > 0:
+                expected = round(sh / tib_h * 100.0, 1)
+                if abs(expected - float(eff)) > 5.0:
+                    findings.append(Finding(
+                        field="sleep_efficiency_pct",
+                        level=Level.WARN,
+                        code="efficiency_mismatch",
+                        message=(
+                            f"睡眠效率 {eff}% 与复算 {expected}% "
+                            f"（{sh}h / 在床 {tib_h:.2f}h）偏差 >5"
+                        ),
+                    ))
 
     if "phone_h" in by:
         ph = _as_float(by["phone_h"].value)

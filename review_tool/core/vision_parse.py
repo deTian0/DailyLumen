@@ -43,6 +43,10 @@ _FIELD_ALIASES: dict[str, str] = {
     "清醒次数": "awake_count",
     "睡眠质量": "sleep_quality",
     "睡眠效率": "sleep_efficiency_pct",
+    "睡眠效率_pct": "sleep_efficiency_pct",
+    "入睡偏差_min": "bedtime_dev_min",
+    "入睡规律性": "bedtime_dev_min",
+    "入睡偏差": "bedtime_dev_min",
     "手机屏幕_h": "phone_h",
     "屏幕时长": "phone_h",
     "饮食热量_kcal": "diet_kcal",
@@ -59,6 +63,48 @@ _FIELD_ALIASES: dict[str, str] = {
     "data_source": "source_device",
     "数据来源": "source_device",
 }
+
+
+_REGULARITY_RE = re.compile(
+    r"(?P<dir>晚|早|迟)"
+    r"\s*(?:"
+    r"(?P<h>\d+(?:\.\d+)?)\s*(?:小时|小時|时|h|H)"
+    r"(?:\s*(?P<hm>\d+(?:\.\d+)?)\s*(?:分钟|分鐘|分|min|m|M))?"
+    r"|"
+    r"(?P<m>\d+(?:\.\d+)?)\s*(?:分钟|分鐘|分|min|m|M)?"
+    r")"
+)
+
+
+def parse_regularity_cn(text: str) -> int | None:
+    """入睡规律性中文 → 有符号分钟（晚=正，早=负）。
+
+    例：``晚15分钟`` → ``+15``；``早41分钟`` → ``-41``；
+    ``晚 1 小时 5 分钟`` → ``+65``。标签如「较不规律」返回 None。
+    """
+    if text is None:
+        return None
+    s = str(text).strip().replace("　", " ")
+    if not s:
+        return None
+    # 纯有符号整数（已归一）
+    try:
+        if re.fullmatch(r"[+-]?\d+", s):
+            return int(s)
+    except ValueError:
+        pass
+    m = _REGULARITY_RE.search(s)
+    if not m:
+        return None
+    direction = m.group("dir")
+    sign = -1 if direction == "早" else 1
+    if m.group("h") is not None:
+        hours = float(m.group("h"))
+        minutes = float(m.group("hm") or 0)
+        total = int(round(hours * 60.0 + minutes))
+    else:
+        total = int(round(float(m.group("m"))))
+    return sign * total
 
 
 def parse_duration_cn(text: str) -> float | None:
@@ -156,6 +202,12 @@ def _coerce_value(raw: Any, field_type: str) -> Any | None:
             except ValueError:
                 return None
         return float(raw)
+    if field_type == "regularity_min":
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, (int, float)):
+            return int(raw)
+        return parse_regularity_cn(str(raw))
     if field_type == "int":
         if isinstance(raw, str):
             s = raw.strip().rstrip("次")

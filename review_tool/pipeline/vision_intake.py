@@ -74,7 +74,9 @@ KIND_FIELD_ALLOWLIST: dict[str, tuple[str, ...]] = {
     "diet": DIET_FIELDS + ("体重_kg",),  # 薄荷偶带体重
     "sleep": SLEEP_FIELDS,
     "screen": ("手机屏幕_h",),
-    "mi-sleep": SLEEP_FIELDS + ("起床时间", "深睡比例", "清醒次数"),
+    "mi-sleep": SLEEP_FIELDS + (
+        "起床时间", "深睡比例", "清醒次数", "睡眠效率_pct", "入睡偏差_min",
+    ),
     "screen-day": ("手机屏幕_h",),
     "screen-apps": ("手机屏幕_h", "app_usage"),
 }

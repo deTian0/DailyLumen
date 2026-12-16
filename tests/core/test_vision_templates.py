@@ -27,6 +27,8 @@ class TestTemplateSpecs(unittest.TestCase):
         self.assertIn("deep_sleep_pct", names)
         self.assertIn("awake_count", names)
         self.assertIn("sleep_quality", names)
+        self.assertIn("sleep_efficiency_pct", names)
+        self.assertIn("bedtime_dev_min", names)
         self.assertEqual(set(MI_SLEEP_DAY.required_names()), {"date", "sleep_h", "bedtime"})
         sleep_h = MI_SLEEP_DAY.get("sleep_h")
         assert sleep_h is not None
@@ -35,6 +37,15 @@ class TestTemplateSpecs(unittest.TestCase):
         wake = MI_SLEEP_DAY.get("wake_time")
         assert wake is not None
         self.assertTrue(wake.allow_estimate)
+        eff = MI_SLEEP_DAY.get("sleep_efficiency_pct")
+        assert eff is not None
+        self.assertEqual(eff.min, 0.0)
+        self.assertEqual(eff.max, 100.0)
+        dev = MI_SLEEP_DAY.get("bedtime_dev_min")
+        assert dev is not None
+        self.assertEqual(dev.type, "regularity_min")
+        self.assertEqual(dev.min, -180.0)
+        self.assertEqual(dev.max, 180.0)
 
     def test_screen_templates(self):
         self.assertIn("phone_h", SCREEN_TIME_DAY.required_names())

@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-FieldType = Literal["float", "int", "str", "pct", "hhmm", "duration_h"]
+FieldType = Literal["float", "int", "str", "pct", "hhmm", "duration_h", "regularity_min"]
 
 
 @dataclass(frozen=True)
@@ -139,7 +139,16 @@ MI_SLEEP_DAY = TemplateSpec(
             min=0.0,
             max=100.0,
             required=False,
-            description="睡眠效率；暂存 source_meta，非正式列",
+            description="睡眠效率 (%)；正式列，不参与四维评分",
+        ),
+        _f(
+            "bedtime_dev_min",
+            "regularity_min",
+            unit="min",
+            min=-180.0,
+            max=180.0,
+            required=False,
+            description="入睡偏差(min)：晚=正、早=负；超出 ±180 标 suspicious",
         ),
         _f(
             "source_device",

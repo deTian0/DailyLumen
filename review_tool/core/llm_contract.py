@@ -52,11 +52,14 @@ SLEEP_FIELDS = (
     "入睡时间",
 )
 # v12 睡眠结构 + 主观状态扩展：只记录 + 趋势，不参与四维评分、不催填
+# v18 增睡眠效率 / 入睡偏差（同源，不评分不催填）
 SLEEP_DETAIL_FIELDS = (
     "起床时间",
     "午睡_min",
     "深睡比例",
     "清醒次数",
+    "睡眠效率_pct",
+    "入睡偏差_min",
 )
 WELLBEING_FIELDS = (
     "精力",
@@ -81,6 +84,7 @@ OPTIONAL_CONTRACT_FIELDS = frozenset({
     "体重_kg",
     "腰围_cm",
     "起床时间", "午睡_min", "深睡比例", "清醒次数",
+    "睡眠效率_pct", "入睡偏差_min",
     "精力", "心情",
 })
 
@@ -110,6 +114,8 @@ _ALIAS_TO_CONTRACT: dict[str, str] = {
     "nap_min": "午睡_min",
     "deep_sleep_pct": "深睡比例",
     "awake_count": "清醒次数",
+    "sleep_efficiency_pct": "睡眠效率_pct",
+    "bedtime_dev_min": "入睡偏差_min",
     "energy": "精力",
     "mood": "心情",
     "phone_h": "手机屏幕_h",
