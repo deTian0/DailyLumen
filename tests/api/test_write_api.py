@@ -159,8 +159,22 @@ class TestWriteRoutes(_WriteFixture):
         tc = TestClient(create_app(dist_dir=self.dir, extra_routers=default_routers(db_path=self.db)),
                         base_url=BASE)
         self.assertEqual(tc.post("/api/write/confirm", json={"token": "x"}).status_code, 404)
-        paths = {r.path for r in default_routers(db_path=self.db, write_enabled=True)[-1].routes}
-        self.assertIn("/api/write/confirm", paths)
+        self.assertEqual(tc.post("/api/paths/demo/toggle", json={
+            "module_id": "M01", "unit_id": "U01", "dry_run": True,
+        }).status_code, 404)
+        # write_enabled 时挂载容器路由（含 /api/write/* 与 /api/paths/{key}/toggle）
+        tc_w = TestClient(
+            create_app(
+                dist_dir=self.dir,
+                write_enabled=True,
+                extra_routers=default_routers(db_path=self.db, write_enabled=True),
+            ),
+            base_url=BASE,
+        )
+        # 路由存在：坏 token 不应再是 404（常见 409 token_invalid）
+        wrote = tc_w.post("/api/write/confirm", json={"token": "x"})
+        self.assertNotEqual(wrote.status_code, 404)
+        self.assertIn(wrote.status_code, (400, 409, 422))
 
     def test_flow_and_guards(self):
         r = build_router(db_path=self.db, fetch=_fetch([]), env=ENV, backup_dir=self.bak,
