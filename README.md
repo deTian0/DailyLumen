@@ -3,8 +3,8 @@
 把每天的结构化复盘沉淀进 **SQLite 单一数据源**，再用脚本做周 / 月分析、体检与导出。  
 业务逻辑基于 Python 标准库；配置层使用 **pydantic / pydantic-settings**（M46，默认读 `local/.env`）。
 
-> 当前版本 **1.112.0**（H/J/L：实验、检索/主题、payload 预览、备份加密、导出增强、health_check；第三轮 R1 睡眠效率/入睡偏差；schema **v18**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
-> · 规则与变更历史见 [`docs/设计说明.md`](docs/设计说明.md)｜**无 WorkBuddy 安装**见 [`docs/独立部署.md`](docs/独立部署.md)｜包级速查见 [`review_tool/README.md`](review_tool/README.md)
+> 当前版本 **1.112.0**（H/J/L：实验、检索/主题、payload 预览、备份加密、导出增强、health_check；第三轮 R1 睡眠效率/入睡偏差；学习路径 LP 核心与非核心；schema **v19**；完整变更见 [`docs/设计说明.md`](docs/设计说明.md#变更日志)）｜测试数以全量跑为准
+> · 规则与变更历史见 [`docs/设计说明.md`](docs/设计说明.md)｜文档导航见 [`docs/README.md`](docs/README.md)｜**无 WorkBuddy 安装**见 [`docs/独立部署.md`](docs/独立部署.md)｜包级速查见 [`review_tool/README.md`](review_tool/README.md)
 
 ---
 
@@ -317,12 +317,12 @@ ClickUp 只读素材 + 回写通道 / 配置自洽 / 版本一致性 / **分层�
 | **ClickUp 素材源**（只读管道 / 归日口径 / 不参与评分） | [设计说明 · ClickUp 素材源](docs/设计说明.md) |
 | 数据库字段含义 | [设计说明 · 数据库字段速查](docs/设计说明.md#数据库字段速查) |
 | 版本变更历史 | [设计说明 · 变更日志](docs/设计说明.md#变更日志) |
-| **集成能力**（I1–I7 ✅） | [**集成能力路线图**](docs/集成能力路线图.md)（v1.60.0 收尾） |
-| **历史里程碑**（M1–M8） | [**路线图**](docs/路线图.md)（已完成，勿追加） |
-| **生活管家怎么做**（里程碑 **M9–M21** / 文件级范围 / DoD） | [**生活管家路线图**](docs/生活管家路线图.md)（已完成，历史留档） |
-| **运营期做什么**（里程碑 **M22–M35**） | [**运营期路线图**](docs/运营期路线图.md)（已完成，勿追加） |
-| **深用期 / 隐私归一**（M36–M50） | [深用期](docs/深用期路线图.md) · [隐私与配置归一](docs/隐私与配置归一路线图.md)（均已完成） |
-| **生活管家升级要什么**（7 个角色 / FR / 数据需求 / 决策点） | [**生活管家需求文档**](docs/生活管家需求文档.md) |
+| **文档总览**（现行规范 / 计划 / 历史归档） | [**docs/README.md**](docs/README.md) |
+| **集成能力**（I1–I7 ✅） | [**集成能力路线图**](docs/archive/roadmaps/集成能力路线图.md)（v1.60.0 收尾） |
+| **历史里程碑**（M1–M8） | [**路线图**](docs/archive/roadmaps/路线图.md)（已完成，勿追加） |
+| **生活管家**（M9–M21 ✅） | [**生活管家路线图**](docs/archive/roadmaps/生活管家路线图.md)（已完成，历史留档） |
+| **运营期**（M22–M35 ✅） | [**运营期路线图**](docs/archive/roadmaps/运营期路线图.md)（已完成，勿追加） |
+| **深用期 / 隐私归一**（M36–M50） | [深用期](docs/archive/roadmaps/深用期路线图.md) · [隐私与配置归一](docs/archive/roadmaps/隐私与配置归一路线图.md)（均已完成） |
 | **现在真有什么能力**（能力矩阵 / 资产盘点 / 缺口） | [**能力图谱**](docs/能力图谱.md) |
 | **项目口径总纲**（范围 / 权威归属 / 评分与熔断 / 规约 / 工程约定） | 项目级 skill `.workbuddy/skills/dailylumen-conventions/`（随 git 走） |
 | **发我截图 / 文档，生成当天复盘** | 项目级 skill `.workbuddy/skills/daily-review-intake/`（按需加载，无需定时任务） |
