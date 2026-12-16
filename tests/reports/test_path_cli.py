@@ -109,6 +109,7 @@ class TestPathCli(unittest.TestCase):
         self.assertIn("sync-weread", cli.ROUTES["path"][1])
         self.assertIn("quiz", cli.ROUTES["path"][1])
         self.assertIn("review-draft", cli.ROUTES["path"][1])
+        self.assertIn("stats", cli.ROUTES["path"][1])
 
     def test_sync_weread_soft_fail_rc0(self):
         # 选材表 + mock soft-fail
@@ -139,6 +140,54 @@ class TestPathCli(unittest.TestCase):
         self.assertEqual(rc, 0)
         data = json.loads(out)
         self.assertTrue(data.get("soft_fail"))
+
+    def test_stats_coefficient(self):
+        from review_tool.storage.db import init_db, upsert_learning_log
+
+        db_path = os.path.join(self.root, "stats.db")
+        conn = init_db(db_path)
+        try:
+            upsert_learning_log(conn, {
+                "date": "2026-12-10",
+                "topic_key": "demo",
+                "topic": "演示",
+                "minutes": 90,
+                "src": "self",
+                "artifact": None,
+            })
+            # alias key also counted
+            upsert_learning_log(conn, {
+                "date": "2026-12-11",
+                "topic_key": "demo-alias",
+                "topic": "演示别名",
+                "minutes": 30,
+                "src": "self",
+                "artifact": None,
+            })
+            conn.commit()
+            data = path_mod.collect_stats("demo", conn, root=self.root)
+        finally:
+            conn.close()
+        self.assertIsNotNone(data)
+        self.assertEqual(data["planned_h"], 1.0)  # one done unit @ 1h
+        self.assertEqual(data["actual_h"], 2.0)  # 120 min
+        self.assertEqual(data["coefficient"], 2.0)
+        text = path_mod.render_stats(data)
+        self.assertIn("估算系数", text)
+        self.assertNotIn("落后", text)
+
+        # CLI with patched init_db
+        from review_tool.storage import db as db_mod
+
+        orig = db_mod.init_db
+        db_mod.init_db = lambda path=None, **kw: orig(db_path)  # type: ignore[assignment]
+        try:
+            rc, out, err = self._run(["stats", "demo", "--json"])
+        finally:
+            db_mod.init_db = orig  # type: ignore[assignment]
+        self.assertEqual(rc, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(payload["coefficient"], 2.0)
 
 
 if __name__ == "__main__":

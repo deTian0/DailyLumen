@@ -5,12 +5,15 @@ import unittest
 
 from review_tool.core.curriculum import (
     catalog_entry,
+    estimation_coefficient,
     expected_hours,
     next_units,
     pace,
     parse_curriculum,
+    path_known_tokens,
     progress,
     toggle_unit_line,
+    unclassified_week_topics,
     validate_curriculum,
 )
 
@@ -389,6 +392,38 @@ class TestToggleUnitLine(unittest.TestCase):
         self.assertFalse(info3["changed"])
         self.assertTrue(info3["redo"])
         self.assertIs(same, SAMPLE)
+
+
+class TestEstimationAndUnclassified(unittest.TestCase):
+    def test_estimation_coefficient(self):
+        hit = estimation_coefficient(2.0, 3.0)
+        self.assertEqual(hit["planned_h"], 2.0)
+        self.assertEqual(hit["actual_h"], 3.0)
+        self.assertEqual(hit["coefficient"], 1.5)
+        self.assertTrue(hit["sample_ok"])
+        miss = estimation_coefficient(0, 1.0)
+        self.assertIsNone(miss["coefficient"])
+        self.assertFalse(miss["sample_ok"])
+        none = estimation_coefficient(None, None)
+        self.assertIsNone(none["planned_h"])
+        self.assertIsNone(none["actual_h"])
+
+    def test_unclassified_week_topics(self):
+        catalog = [
+            {"key": "econ-macro", "label": "宏观经济学", "aliases": ["宏观", "macro"]},
+        ]
+        topics = [
+            {"topic_key": "econ-macro", "topic": "宏观经济学", "minutes": 60, "entries": 1},
+            {"topic_key": "macro", "topic": "宏观", "minutes": 30, "entries": 1},
+            {"topic_key": "random-slug", "topic": "随手记", "minutes": 20, "entries": 2},
+            {"topic_key": "python", "topic": "Python", "minutes": 45, "entries": 1},
+        ]
+        known = path_known_tokens(catalog)
+        self.assertIn("macro", known)
+        unc = unclassified_week_topics(topics, catalog)
+        keys = [t["topic_key"] for t in unc]
+        self.assertEqual(keys, ["random-slug", "python"])  # entries desc then key
+        self.assertEqual(unclassified_week_topics([], catalog), [])
 
 
 if __name__ == "__main__":

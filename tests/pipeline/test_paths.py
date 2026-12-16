@@ -125,5 +125,27 @@ class TestScaffoldPath(unittest.TestCase):
                 paths_mod.scaffold_path("A", "k1", root=td, start="2026-01-01")
 
 
+class TestLoadPathDocs(unittest.TestCase):
+    def test_docs_truncate_and_last_sections(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "demo"
+            _write(
+                d / "02-课程体系.md",
+                "---\npath: demo\nlabel: 演示\nstatus: active\n---\n## M01 A ｜ 先修：无\n- [ ] U01 x ｜ 1h\n",
+            )
+            _write(d / "01-知识地图.md", "# map\n" + ("x" * 100))
+            _write(d / "选材表.md", "# mat\nrow\n")
+            weekly = "# 周检\n\n## 2026-01-01 周检\na\n\n## 2026-01-08 周检\nb\n\n## 2026-01-15 周检\nc\n"
+            _write(d / "周检.md", weekly)
+            docs = paths_mod.load_path_docs("demo", root=td, max_chars=40, weekly_sections=2)
+            self.assertIsNotNone(docs)
+            self.assertTrue(docs["knowledge_map"]["truncated"])
+            self.assertIn("已截断", docs["knowledge_map"]["text"])
+            wr = docs["weekly_reviews"]["text"]
+            self.assertIn("2026-01-08", wr)
+            self.assertIn("2026-01-15", wr)
+            self.assertNotIn("2026-01-01", wr)
+
+
 if __name__ == "__main__":
     unittest.main()

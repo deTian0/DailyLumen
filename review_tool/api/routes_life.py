@@ -76,6 +76,10 @@ def build_router(*, db_path: str | None = None) -> APIRouter:
         with readonly(db_path) as conn:
             return lq.path_detail(conn, key, date)
 
+    @router.get("/paths/{key}/docs", response_model=DomainOut)
+    def get_path_docs(key: str) -> dict[str, Any]:
+        return lq.path_docs(key)
+
     @router.get("/promises", response_model=DomainOut)
     def get_promises(start: str | None = Query(default=None), end: str | None = Query(default=None)) -> dict[str, Any]:
         with readonly(db_path) as conn:

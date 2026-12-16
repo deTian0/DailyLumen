@@ -395,6 +395,12 @@ def collect(
         enabled=paths_enabled,
         paths_dir=paths_dir,
     )
+    unclassified: list[dict] = []
+    if paths_enabled:
+        unclassified = _unclassified_for_week(
+            week.get("topics") or [],
+            paths_dir=paths_dir,
+        )
 
     return {
         "as_of": as_of,
@@ -410,8 +416,21 @@ def collect(
         },
         "booklist": booklist,
         "paths": paths,
+        "unclassified_topics": unclassified,
         "evidence_lists": list(LEARNING_LIST_IDS),
     }
+
+
+def _unclassified_for_week(
+    week_topics: list[dict],
+    *,
+    paths_dir: str | None,
+) -> list[dict]:
+    """本周主题相对路径目录（含 aliases）的未归类提示。"""
+    from ..core.curriculum import unclassified_week_topics
+    from ..pipeline.paths import topic_catalog
+
+    return unclassified_week_topics(week_topics, topic_catalog(paths_dir))
 
 
 def _collect_paths(
@@ -559,7 +578,12 @@ def render(data: dict) -> str:
         f"（{week.get('start')} ~ {week.get('end')}）----"
     )
     L.extend(week_section_lines(week))
-    L.extend(_paths_section_lines(data.get("paths") or []))
+    L.extend(
+        _paths_section_lines(
+            data.get("paths") or [],
+            unclassified=data.get("unclassified_topics") or [],
+        )
+    )
     L.append("")
     ids = data.get("evidence_lists") or []
     if ids:
@@ -571,9 +595,14 @@ def render(data: dict) -> str:
     return "\n".join(L)
 
 
-def _paths_section_lines(paths: list[dict]) -> list[str]:
-    """学习路径段：中性文案；无路径时不占大段。"""
-    if not paths:
+def _paths_section_lines(
+    paths: list[dict],
+    *,
+    unclassified: list[dict] | None = None,
+) -> list[str]:
+    """学习路径段：中性文案；无路径且无未归类时不占大段。"""
+    unc = list(unclassified or [])
+    if not paths and not unc:
         return []
     L = ["", "---- 学习路径 ----"]
     for p in paths:
@@ -596,6 +625,16 @@ def _paths_section_lines(paths: list[dict]) -> list[str]:
         warns = p.get("warnings") or []
         if warns:
             L.append(f"    格式提示 {len(warns)} 条")
+    if unc:
+        L.append("  ---- 本周未归类学习主题 ----")
+        L.append("  （可把下列主题补进路径 front-matter 的 aliases）")
+        for t in unc:
+            m = t.get("minutes")
+            ms = f"{m:.0f}min" if m is not None else "—"
+            L.append(
+                f"  · {t.get('topic_key')}: {ms}（{t.get('entries')}）· "
+                f"{t.get('topic')}"
+            )
     return L
 
 

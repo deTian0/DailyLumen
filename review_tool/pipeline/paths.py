@@ -145,6 +145,84 @@ def merged_learning_topics(root: str | None = None) -> list[dict]:
     return out
 
 
+KNOWLEDGE_MAP_FILENAME = "01-知识地图.md"
+MATERIALS_FILENAME = "选材表.md"
+WEEKLY_REVIEW_FILENAME = "周检.md"
+DEFAULT_DOC_MAX_CHARS = 2400
+DEFAULT_WEEKLY_SECTIONS = 3
+
+
+def _truncate(text: str, max_chars: int) -> tuple[str, bool]:
+    src = text or ""
+    if max_chars <= 0 or len(src) <= max_chars:
+        return src, False
+    return src[:max_chars].rstrip() + "\n…（已截断）", True
+
+
+def _last_markdown_sections(text: str, n: int) -> str:
+    """取文末最多 n 个二级标题段（含标题行）；n≤0 返回全文。"""
+    src = text or ""
+    if n <= 0 or not src.strip():
+        return src
+    lines = src.splitlines(keepends=True)
+    starts: list[int] = []
+    for i, line in enumerate(lines):
+        if line.startswith("## ") or line.startswith("##\t"):
+            starts.append(i)
+    if not starts:
+        return src
+    keep = starts[-n:]
+    # preserve any prose before the first kept heading only if it is the doc start
+    return "".join(lines[keep[0] :])
+
+
+def load_path_docs(
+    key: str,
+    *,
+    root: str | None = None,
+    max_chars: int = DEFAULT_DOC_MAX_CHARS,
+    weekly_sections: int = DEFAULT_WEEKLY_SECTIONS,
+) -> dict | None:
+    """只读加载知识地图 / 选材表 / 近期周检（截断）；路径不存在返回 None。"""
+    item = load_path(key, root=root)
+    if item is None:
+        return None
+    dirpath = item.get("dir") or ""
+    meta = item.get("meta") or {}
+
+    def _one(filename: str, *, last_sections: int | None = None) -> dict:
+        path = os.path.join(dirpath, filename)
+        present = os.path.isfile(path)
+        text = ""
+        truncated = False
+        if present:
+            try:
+                raw = _read_text(path)
+            except OSError:
+                raw = ""
+                present = False
+            if last_sections is not None:
+                raw = _last_markdown_sections(raw, last_sections)
+            text, truncated = _truncate(raw, max_chars)
+        return {
+            "filename": filename,
+            "present": present,
+            "truncated": truncated,
+            "text": text,
+        }
+
+    return {
+        "key": item.get("key"),
+        "label": meta.get("label") or item.get("key"),
+        "dir": dirpath,
+        "knowledge_map": _one(KNOWLEDGE_MAP_FILENAME),
+        "materials": _one(MATERIALS_FILENAME),
+        "weekly_reviews": _one(
+            WEEKLY_REVIEW_FILENAME, last_sections=weekly_sections
+        ),
+    }
+
+
 def scaffold_path(
     label: str,
     key: str,

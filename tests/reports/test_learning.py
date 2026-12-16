@@ -317,6 +317,10 @@ weekly_hours: 4
             "date": "2026-10-15", "topic_key": "econ-macro", "topic": "宏观经济学",
             "minutes": 60, "src": "course", "artifact": "M01-U01",
         })
+        upsert_learning_log(self.conn, {
+            "date": "2026-10-16", "topic_key": "misc-notes", "topic": "随手笔记",
+            "minutes": 25, "src": "self", "artifact": None,
+        })
         self.conn.commit()
         data = collect(
             self.conn,
@@ -329,9 +333,14 @@ weekly_hours: 4
         self.assertTrue(data["paths"])
         self.assertEqual(data["paths"][0]["key"], "econ-macro")
         self.assertAlmostEqual(data["paths"][0]["week_actual_h"], 1.0)
+        unc = data.get("unclassified_topics") or []
+        self.assertTrue(any(t.get("topic_key") == "misc-notes" for t in unc))
+        self.assertFalse(any(t.get("topic_key") == "econ-macro" for t in unc))
         text = render(data)
         self.assertIn("学习路径", text)
         self.assertIn("宏观经济学", text)
+        self.assertIn("本周未归类学习主题", text)
+        self.assertIn("misc-notes", text)
         self.assertNotIn("落后", text)
         self.assertNotIn("警告", text)
 

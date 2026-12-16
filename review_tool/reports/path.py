@@ -1,4 +1,4 @@
-"""学习路径 CLI：list / show / next / check / new / sync-weread / quiz / review-draft。
+"""学习路径 CLI：list / show / next / check / new / sync-weread / quiz / review-draft / stats。
 
 用法:
     python -m review_tool path list [--json]
@@ -9,6 +9,7 @@
     python -m review_tool path sync-weread <key> [--apply] [--json]
     python -m review_tool path quiz <key> --month YYYY-MM [--preview|--apply] [--yes-send] [--provider MODE]
     python -m review_tool path review-draft <key> [--preview|--apply] [--yes-send] [--provider MODE]
+    python -m review_tool path stats <key> [--json]
 
 进度权威 = ``02-课程体系.md``；不进四维、不催不告警。
 """
@@ -21,8 +22,14 @@ from datetime import date
 from typing import Any
 
 from ..config import LEARNING_TOPICS
-from ..core.curriculum import next_units, pace, validate_curriculum
-from ..pipeline.paths import load_path, load_paths, scaffold_path
+from ..core.curriculum import (
+    catalog_entry,
+    estimation_coefficient,
+    next_units,
+    pace,
+    validate_curriculum,
+)
+from ..pipeline.paths import load_path, load_path_docs, load_paths, scaffold_path
 
 
 def _as_of(raw: str | None) -> str:
@@ -152,6 +159,84 @@ def collect_check(key: str | None = None, *, root: str | None = None) -> dict:
     }
 
 
+def _topic_keys_for_path(item: dict) -> list[str]:
+    """路径 key + aliases（去重保序），供 learning_logs 汇总。"""
+    meta = item.get("meta") or {}
+    entry = catalog_entry(meta) or {
+        "key": item.get("key"),
+        "aliases": list(meta.get("aliases") or []),
+    }
+    keys: list[str] = []
+    seen: set[str] = set()
+    for raw in [entry.get("key"), item.get("key"), *(entry.get("aliases") or [])]:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        folded = s.casefold()
+        if folded in seen:
+            continue
+        seen.add(folded)
+        keys.append(s)
+    return keys
+
+
+def sum_learning_hours_for_keys(conn, topic_keys: list[str]) -> float:
+    """SQL 汇总 ``learning_logs.minutes`` → 小时；无键返回 0.0。"""
+    keys = [k for k in topic_keys if k]
+    if not keys:
+        return 0.0
+    placeholders = ",".join("?" * len(keys))
+    row = conn.execute(
+        f"SELECT COALESCE(SUM(minutes), 0) FROM learning_logs "
+        f"WHERE topic_key IN ({placeholders})",
+        keys,
+    ).fetchone()
+    minutes = float(row[0] or 0) if row else 0.0
+    return round(minutes / 60.0, 2)
+
+
+def collect_stats(
+    key: str,
+    conn,
+    *,
+    root: str | None = None,
+) -> dict | None:
+    """已完成单元预计总时长 vs learning_logs 实际总时长 → 估算系数。"""
+    item = load_path(key, root=root)
+    if item is None:
+        return None
+    prog = item.get("progress") or {}
+    planned = prog.get("hours_done")
+    topic_keys = _topic_keys_for_path(item)
+    actual = sum_learning_hours_for_keys(conn, topic_keys)
+    coef = estimation_coefficient(planned, actual)
+    meta = item.get("meta") or {}
+    return {
+        "key": item.get("key"),
+        "label": meta.get("label") or item.get("key"),
+        "topic_keys": topic_keys,
+        "units_done": prog.get("units_done"),
+        "units_total": prog.get("units_total"),
+        **coef,
+    }
+
+
+def collect_docs(
+    key: str,
+    *,
+    root: str | None = None,
+    max_chars: int = 2400,
+    weekly_sections: int = 3,
+) -> dict | None:
+    """只读路径文档摘要（知识地图 / 选材表 / 近期周检）。"""
+    return load_path_docs(
+        key,
+        root=root,
+        max_chars=max_chars,
+        weekly_sections=weekly_sections,
+    )
+
+
 def render_list(data: dict) -> str:
     lines = [f"学习路径（as_of {data['as_of']}）· {data['count']} 条"]
     if not data["paths"]:
@@ -239,6 +324,28 @@ def render_check(data: dict) -> str:
         for i in (r.get("errors") or []) + (r.get("warnings") or []):
             lines.append(f"  - {i.get('level')}: {i.get('message')}")
     return "\n".join(lines)
+
+
+def render_stats(data: dict) -> str:
+    planned = data.get("planned_h")
+    actual = data.get("actual_h")
+    coef = data.get("coefficient")
+    planned_s = f"{planned:g}h" if isinstance(planned, (int, float)) else "—"
+    actual_s = f"{actual:g}h" if isinstance(actual, (int, float)) else "—"
+    if coef is None:
+        coef_s = "—（样本不足：需已完成单元有预计时长且有 learning_logs）"
+    else:
+        coef_s = f"{coef:g}×（实际 ÷ 预计；>1 表示偏慢于估算）"
+    keys = ", ".join(data.get("topic_keys") or []) or "—"
+    return "\n".join(
+        [
+            f"path stats · {data.get('label')} [{data.get('key')}]",
+            f"已完成单元 {data.get('units_done')}/{data.get('units_total')} · "
+            f"预计累计 {planned_s} · 实际累计 {actual_s}",
+            f"估算系数 {coef_s}",
+            f"匹配 topic_key: {keys}",
+        ]
+    )
 
 
 def render_sync_weread(data: dict) -> str:
@@ -337,6 +444,10 @@ def main(argv: list[str] | None = None) -> int:
         help="workbuddy|deepseek（默认跟 DAILYLUMEN_LLM_MODE）",
     )
     p_rev.add_argument("--json", action="store_true")
+
+    p_stats = sub.add_parser("stats", help="投入校准：预计 vs 实际时长（LP-N5）")
+    p_stats.add_argument("key")
+    p_stats.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
     root = args.root
@@ -458,6 +569,23 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(render_review_result(data))
         return 0 if data.get("ok") else 1
+
+    if args.cmd == "stats":
+        from ..storage.db import init_db
+
+        conn = init_db()
+        try:
+            data = collect_stats(args.key, conn, root=root)
+        finally:
+            conn.close()
+        if data is None:
+            print(f"未找到路径: {args.key}", file=sys.stderr)
+            return 1
+        if args.json:
+            _print_json(data)
+        else:
+            print(render_stats(data))
+        return 0
 
     return 2
 

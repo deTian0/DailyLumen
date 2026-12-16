@@ -121,9 +121,26 @@ weekly_hours: 4
         detail = lq.path_detail(self.ro(), "demo", "2026-09-09", paths_dir=paths_root)
         self.assertEqual(detail["data"]["key"], "demo")
         self.assertIn("模块", detail["text"])
+        with open(os.path.join(topic, "01-知识地图.md"), "w", encoding="utf-8") as f:
+            f.write("# 知识地图\n\n摘要一行\n")
+        with open(os.path.join(topic, "选材表.md"), "w", encoding="utf-8") as f:
+            f.write("# 选材表\n\n| 模块 | 材料 |\n| --- | --- |\n| M01 | 书A |\n")
+        with open(os.path.join(topic, "周检.md"), "w", encoding="utf-8") as f:
+            f.write(
+                "# 周检\n\n## 2026-09-01 周检\n- a\n\n## 2026-09-08 周检\n- b\n"
+            )
+        docs = lq.path_docs("demo", paths_dir=paths_root)
+        self.assertEqual(docs["data"]["key"], "demo")
+        self.assertTrue(docs["data"]["knowledge_map"]["present"])
+        self.assertIn("摘要一行", docs["data"]["knowledge_map"]["text"])
+        self.assertIn("书A", docs["data"]["materials"]["text"])
+        self.assertIn("2026-09-08", docs["data"]["weekly_reviews"]["text"])
         with self.assertRaises(lq.QueryError) as c:
             lq.path_detail(self.ro(), "missing", paths_dir=paths_root)
         self.assertEqual(c.exception.status, 404)
+        with self.assertRaises(lq.QueryError) as c2:
+            lq.path_docs("missing", paths_dir=paths_root)
+        self.assertEqual(c2.exception.status, 404)
 
     def test_promises_single_day_end_defaults_to_start(self):
         from review_tool.reports import promises

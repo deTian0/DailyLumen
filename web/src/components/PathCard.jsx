@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { Card, ErrorBox, Loading, StatusMark } from './Common'
 
@@ -8,6 +8,13 @@ const STATUS_TONE = {
   done: 'green',
   dropped: 'muted',
 }
+
+const STATUS_FILTERS = [
+  { id: 'all', label: '全部' },
+  { id: 'active', label: '进行中', match: new Set(['active']) },
+  { id: 'paused', label: '暂停', match: new Set(['paused', 'pause', 'on_hold']) },
+  { id: 'done', label: '已完成', match: new Set(['done', 'completed', 'finished']) },
+]
 
 const PACE_TONE = {
   正常: 'green',
@@ -28,6 +35,106 @@ function nextLabel(nxt) {
   if (!nxt) return '—'
   const redo = nxt.redo ? ' ⟲' : ''
   return `${nxt.module_id || ''}-${nxt.id || ''} ${nxt.name || ''}${redo}`.trim()
+}
+
+function statusMatches(filterId, status) {
+  if (filterId === 'all') return true
+  const f = STATUS_FILTERS.find((x) => x.id === filterId)
+  if (!f?.match) return true
+  const raw = String(status || 'active').toLowerCase()
+  return f.match.has(raw)
+}
+
+function DocBlock({ title, doc }) {
+  if (!doc?.present) {
+    return (
+      <section style={{ marginBottom: 12 }}>
+        <h4 style={{ margin: '0 0 4px', fontSize: 13 }}>{title}</h4>
+        <p className="muted">（文件不存在）</p>
+      </section>
+    )
+  }
+  return (
+    <section style={{ marginBottom: 12 }}>
+      <h4 style={{ margin: '0 0 4px', fontSize: 13 }}>
+        {title}{doc.truncated ? ' · 已截断' : ''}
+      </h4>
+      <pre className="payload-pre" style={{ maxHeight: '28vh' }}>{doc.text || '（空）'}</pre>
+    </section>
+  )
+}
+
+function PathDocsDrawer({ path, onClose }) {
+  const [docs, setDocs] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    setDocs(null)
+    api.life(`paths/${encodeURIComponent(path.key)}/docs`)
+      .then((res) => {
+        if (!cancelled) setDocs(res.data)
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [path.key])
+
+  function retry() {
+    setLoading(true)
+    setError(null)
+    api.life(`paths/${encodeURIComponent(path.key)}/docs`)
+      .then((res) => setDocs(res.data))
+      .catch((e) => setError(e))
+      .finally(() => setLoading(false))
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={() => onClose?.()}
+      style={{ justifyContent: 'flex-end', padding: 0 }}
+    >
+      <aside
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`路径详情 ${path.label || path.key}`}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: 'min(420px, 100%)',
+          maxHeight: '100vh',
+          height: '100%',
+          borderRadius: 0,
+          margin: 0,
+        }}
+      >
+        <header className="modal-head">
+          <h2>{path.label || path.key} · 只读详情</h2>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="关闭详情">
+            关闭
+          </button>
+        </header>
+        {loading ? <Loading label="加载文档…" /> : null}
+        {error ? <ErrorBox error={error} onRetry={retry} /> : null}
+        {docs ? (
+          <>
+            <DocBlock title="知识地图" doc={docs.knowledge_map} />
+            <DocBlock title="选材表" doc={docs.materials} />
+            <DocBlock title="近期周检" doc={docs.weekly_reviews} />
+          </>
+        ) : null}
+      </aside>
+    </div>
+  )
 }
 
 function ModuleTree({ modules, pathKey, writable, onUnitPatched, busyKey, setBusyKey, setError }) {
@@ -114,7 +221,7 @@ function ModuleTree({ modules, pathKey, writable, onUnitPatched, busyKey, setBus
   )
 }
 
-function PathRow({ path, date, writable }) {
+function PathRow({ path, date, writable, onOpenDocs }) {
   const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -188,9 +295,19 @@ function PathRow({ path, date, writable }) {
       >
         <div style={{ width: `${barPct}%`, height: '100%', background: 'var(--accent)' }} />
       </div>
-      <button type="button" className="btn-ghost btn-sm" onClick={toggle} aria-expanded={open}>
-        {open ? '收起模块树' : '展开模块树'}
-      </button>
+      <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn-ghost btn-sm" onClick={toggle} aria-expanded={open}>
+          {open ? '收起模块树' : '展开模块树'}
+        </button>
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={() => onOpenDocs?.(path)}
+          aria-label={`查看 ${path.label || path.key} 详情`}
+        >
+          只读详情
+        </button>
+      </div>
       {open && (
         <div style={{ marginTop: 8 }}>
           {loading ? <Loading label="加载模块…" /> : null}
@@ -215,6 +332,14 @@ function PathRow({ path, date, writable }) {
 export function PathCard({ paths, date, health }) {
   const list = paths || []
   const writable = health?.readonly === false
+  const [filter, setFilter] = useState('all')
+  const [docsPath, setDocsPath] = useState(null)
+
+  const filtered = useMemo(
+    () => list.filter((p) => statusMatches(filter, p.status)),
+    [list, filter],
+  )
+
   if (!list.length) {
     return (
       <Card title="学习路径" meta={writable ? '可写' : '只读'}>
@@ -224,14 +349,42 @@ export function PathCard({ paths, date, health }) {
   }
   return (
     <section aria-label="学习路径卡片">
-      <h2 className="section-title" style={{ fontSize: 15, margin: '0 0 8px' }}>
-        学习路径{writable ? '' : '（只读）'}
-      </h2>
-      <div style={{ display: 'grid', gap: 10 }}>
-        {list.map((p) => (
-          <PathRow key={p.key} path={p} date={date} writable={writable} />
-        ))}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <h2 className="section-title" style={{ fontSize: 15, margin: 0 }}>
+          学习路径{writable ? '' : '（只读）'}
+        </h2>
+        <div className="seg" role="group" aria-label="路径状态筛选">
+          {STATUS_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`seg-btn ${filter === f.id ? 'active' : ''}`}
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
+      {!filtered.length ? (
+        <p className="muted">当前筛选下无路径。</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {filtered.map((p) => (
+            <PathRow
+              key={p.key}
+              path={p}
+              date={date}
+              writable={writable}
+              onOpenDocs={setDocsPath}
+            />
+          ))}
+        </div>
+      )}
+      {docsPath ? (
+        <PathDocsDrawer path={docsPath} onClose={() => setDocsPath(null)} />
+      ) : null}
     </section>
   )
 }

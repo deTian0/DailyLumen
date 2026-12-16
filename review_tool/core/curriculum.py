@@ -578,6 +578,73 @@ def catalog_entry(meta: dict) -> dict | None:
     return {"key": key, "label": label, "aliases": list(aliases)}
 
 
+def path_known_tokens(catalog: list[dict] | None) -> set[str]:
+    """路径目录 → 已知 token 集合（key / label / aliases，大小写不敏感）。"""
+    known: set[str] = set()
+    for entry in catalog or []:
+        if not isinstance(entry, dict):
+            continue
+        for raw in (
+            [entry.get("key"), entry.get("label")]
+            + list(entry.get("aliases") or [])
+        ):
+            s = str(raw or "").strip()
+            if s:
+                known.add(s.casefold())
+    return known
+
+
+def unclassified_week_topics(
+    week_topics: list[dict] | None,
+    catalog: list[dict] | None,
+) -> list[dict]:
+    """本周 learning_logs 主题中未命中路径 key/label/aliases 的条目（中性提示用）。
+
+    匹配 ``topic_key`` 或 ``topic``（大小写不敏感）。返回原主题 dict 的浅拷贝列表，
+    按 entries 降序、topic_key 升序（与 week_rollup 一致）。
+    """
+    known = path_known_tokens(catalog)
+    out: list[dict] = []
+    for t in week_topics or []:
+        if not isinstance(t, dict):
+            continue
+        key = str(t.get("topic_key") or "").strip()
+        label = str(t.get("topic") or "").strip()
+        if key.casefold() in known or (label and label.casefold() in known):
+            continue
+        out.append(dict(t))
+    out.sort(key=lambda x: (-int(x.get("entries") or 0), str(x.get("topic_key") or "")))
+    return out
+
+
+def estimation_coefficient(
+    planned_hours: float | int | None,
+    actual_hours: float | int | None,
+) -> dict:
+    """已完成单元预计时长 vs 实际投入 → 个人估算系数。
+
+    ``coefficient = actual / planned``（planned>0 且 actual 有值）；
+    缺一边时 ``coefficient`` 为 None。永不抛异常。
+    """
+    try:
+        planned = float(planned_hours) if planned_hours is not None else None
+    except (TypeError, ValueError):
+        planned = None
+    try:
+        actual = float(actual_hours) if actual_hours is not None else None
+    except (TypeError, ValueError):
+        actual = None
+    coef: float | None = None
+    if planned is not None and planned > 0 and actual is not None:
+        coef = round(actual / planned, 3)
+    return {
+        "planned_h": round(planned, 2) if planned is not None else None,
+        "actual_h": round(actual, 2) if actual is not None else None,
+        "coefficient": coef,
+        "sample_ok": coef is not None,
+    }
+
+
 def _prereq_cycle(modules: list[dict]) -> list[str] | None:
     by_id = {m["id"]: [p for p in (m.get("prereqs") or []) if p] for m in modules if m.get("id")}
     visiting: set[str] = set()

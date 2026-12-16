@@ -131,6 +131,30 @@ def path_detail(
     return _pack(data, m.render_show(data))
 
 
+def path_docs(key: str, *, paths_dir: str | None = None) -> dict[str, Any]:
+    """单路径只读文档摘要（知识地图 / 选材表 / 近期周检）；不存在 404。"""
+    from ..reports import path as m
+
+    data = m.collect_docs(key, root=paths_dir)
+    if data is None:
+        raise QueryError(404, "not_found", f"未找到路径: {key}")
+    text_parts = [
+        f"{data.get('label')} [{data.get('key')}] · 只读文档",
+    ]
+    for label, field in (
+        ("知识地图", "knowledge_map"),
+        ("选材表", "materials"),
+        ("近期周检", "weekly_reviews"),
+    ):
+        doc = data.get(field) or {}
+        if not doc.get("present"):
+            text_parts.append(f"---- {label} ----\n（文件不存在）")
+            continue
+        flag = " · 已截断" if doc.get("truncated") else ""
+        text_parts.append(f"---- {label}{flag} ----\n{doc.get('text') or ''}")
+    return _pack(data, "\n\n".join(text_parts))
+
+
 def promises(conn, start: str | None = None, end: str | None = None) -> dict[str, Any]:
     """= ``promises [START [END]]``（只给 start 时 end=start，与 CLI 一致）。"""
     from ..reports import promises as m
