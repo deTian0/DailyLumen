@@ -157,7 +157,7 @@ weekly_hours: 4
     - `path new <label> --key <key> [--json]`：生成骨架目录（已存在返回非 0，不覆盖）。
   - 测试：`tests/reports/test_path_cli.py`；同步 `README.md` 命令表及现有 CLI 命令列表测试。
 
-- [x] **LP-C8 报告接入：`reports/tutor.py` + `reports/steward.py`**
+- [x] **LP-C8 报告接入：`reports/tutor.py` + `reports/steward.py`** (commit ae6b5c3)
   - `tutor.collect()` 新增 `include_paths: bool = True`、`paths_dir=None`，返回 `paths` 列表（每条含进度、节奏、下一课、本周 `learning_logs` 对应 `topic_key` 实际时长、warnings）。
   - `tutor.render()` 新增「学习路径」段（无路径时不占位或简短提示；中性文案，不写「警告/落后」）。
   - `tutor` CLI 支持 `--paths` / `--no-paths`（默认开启，可由 `LEARNING_WEEK_RULES["paths_enabled"]` 控制）。
