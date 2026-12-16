@@ -322,6 +322,7 @@ LEARNING_WEEK_RULES = {
     "booklist_recent_closed_days": 14,
     "weread_enabled": True,
     "clickup_enabled": True,
+    "paths_enabled": True,
 }
 
 # ---------------------------------------------------------------------------

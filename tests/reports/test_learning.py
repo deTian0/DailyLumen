@@ -296,6 +296,55 @@ class TestTutorReport(unittest.TestCase):
         self.assertAlmostEqual(week["learn_h_used_total"], 0.5)
         self.assertEqual(week["learn_h_used_days"], 1)
 
+    def test_paths_section_optional(self):
+        paths_root = os.path.join(self.root, "paths")
+        topic = os.path.join(paths_root, "econ-macro")
+        os.makedirs(topic, exist_ok=True)
+        with open(os.path.join(topic, "02-课程体系.md"), "wb") as f:
+            f.write(
+                """---
+path: econ-macro
+label: 宏观经济学
+status: active
+start: 2026-10-01
+weekly_hours: 4
+---
+## M01 基础 ｜ 先修：无
+- [ ] U01 GDP ｜ 1h ｜ x
+""".replace("\r\n", "\n").encode("utf-8")
+            )
+        upsert_learning_log(self.conn, {
+            "date": "2026-10-15", "topic_key": "econ-macro", "topic": "宏观经济学",
+            "minutes": 60, "src": "course", "artifact": "M01-U01",
+        })
+        self.conn.commit()
+        data = collect(
+            self.conn,
+            as_of="2026-10-17",
+            rebuild=False,
+            include_booklist=False,
+            include_paths=True,
+            paths_dir=paths_root,
+        )
+        self.assertTrue(data["paths"])
+        self.assertEqual(data["paths"][0]["key"], "econ-macro")
+        self.assertAlmostEqual(data["paths"][0]["week_actual_h"], 1.0)
+        text = render(data)
+        self.assertIn("学习路径", text)
+        self.assertIn("宏观经济学", text)
+        self.assertNotIn("落后", text)
+        self.assertNotIn("警告", text)
+
+        off = collect(
+            self.conn,
+            as_of="2026-10-17",
+            rebuild=False,
+            include_booklist=False,
+            include_paths=False,
+            paths_dir=paths_root,
+        )
+        self.assertEqual(off["paths"], [])
+
 
 class TestHoursFallback(unittest.TestCase):
     def test_empty(self):
@@ -338,7 +387,11 @@ class TestBooklistSoftFail(unittest.TestCase):
         def _raise_wr(*, env=None, settings=None, opener=None):
             raise wr.CredError("no key")
 
+        # CI 常无 CLICKUP_LIST_* → LEARNING_LIST_IDS 为空会先返回 Config；
+        # 本用例要锁 CredError soft-fail，须给假 list id。
         with patch(
+            "review_tool.reports.tutor.LEARNING_LIST_IDS", ("L1",),
+        ), patch(
             "review_tool.integrations.weread.client_from_settings",
             side_effect=_raise_wr,
         ), patch(

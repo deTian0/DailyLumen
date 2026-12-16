@@ -323,6 +323,8 @@ def collect(
     as_of: str | None = None,
     rebuild: bool = True,
     include_booklist: bool | None = None,
+    include_paths: bool = True,
+    paths_dir: str | None = None,
     weread_client=None,
     clickup_client=None,
     clickup_fetch=None,
@@ -332,6 +334,8 @@ def collect(
 
     ``include_booklist``：``None`` → 跟 ``LEARNING_WEEK_RULES['booklist_enabled']``；
     steward / analyze 挂接应显式传 ``False`` 避免触网。
+
+    ``include_paths``：默认 True；也可由 ``LEARNING_WEEK_RULES['paths_enabled']`` 关闭。
     """
     if as_of is None:
         row = conn.execute(
@@ -382,6 +386,16 @@ def collect(
     )
     week["booklist"] = booklist
 
+    paths_enabled = bool(rules.get("paths_enabled", True)) and bool(include_paths)
+    paths = _collect_paths(
+        conn,
+        as_of=as_of,
+        week_start=week_start,
+        week_end=week_end,
+        enabled=paths_enabled,
+        paths_dir=paths_dir,
+    )
+
     return {
         "as_of": as_of,
         "intervals": list(SPACED_REPEAT.get("intervals") or [1, 3, 7, 16]),
@@ -395,8 +409,54 @@ def collect(
             **week,
         },
         "booklist": booklist,
+        "paths": paths,
         "evidence_lists": list(LEARNING_LIST_IDS),
     }
+
+
+def _collect_paths(
+    conn,
+    *,
+    as_of: str,
+    week_start: str,
+    week_end: str,
+    enabled: bool,
+    paths_dir: str | None,
+) -> list[dict]:
+    if not enabled:
+        return []
+    from ..core.curriculum import next_units, pace
+    from ..pipeline.paths import load_paths
+
+    out: list[dict] = []
+    for item in load_paths(paths_dir):
+        cur = item.get("curriculum") or {}
+        meta = item.get("meta") or {}
+        key = item.get("key")
+        actual_min = 0.0
+        for r in conn.execute(
+            "SELECT COALESCE(SUM(minutes), 0) FROM learning_logs "
+            "WHERE topic_key=? AND date BETWEEN ? AND ?",
+            (key, week_start, week_end),
+        ):
+            actual_min = float(r[0] or 0)
+        actual_h = actual_min / 60.0
+        pace_info = pace(cur, as_of, actual_hours=actual_h)
+        nxt = next_units(cur, n=1)
+        out.append(
+            {
+                "key": key,
+                "label": meta.get("label") or key,
+                "status": meta.get("status") or "active",
+                "progress": item.get("progress") or {},
+                "pace": pace_info,
+                "next": nxt[0] if nxt else None,
+                "week_actual_h": round(actual_h, 2),
+                "weekly_hours": meta.get("weekly_hours"),
+                "warnings": list(item.get("warnings") or []),
+            }
+        )
+    return out
 
 
 def _hours_lines(week: dict) -> list[str]:
@@ -499,6 +559,7 @@ def render(data: dict) -> str:
         f"（{week.get('start')} ~ {week.get('end')}）----"
     )
     L.extend(week_section_lines(week))
+    L.extend(_paths_section_lines(data.get("paths") or []))
     L.append("")
     ids = data.get("evidence_lists") or []
     if ids:
@@ -510,12 +571,41 @@ def render(data: dict) -> str:
     return "\n".join(L)
 
 
+def _paths_section_lines(paths: list[dict]) -> list[str]:
+    """学习路径段：中性文案；无路径时不占大段。"""
+    if not paths:
+        return []
+    L = ["", "---- 学习路径 ----"]
+    for p in paths:
+        prog = p.get("progress") or {}
+        pace_info = p.get("pace") or {}
+        nxt = p.get("next")
+        nxt_s = (
+            f"{nxt.get('module_id')}-{nxt.get('id')} {nxt.get('name')}"
+            if nxt else "—"
+        )
+        plan = p.get("weekly_hours")
+        plan_s = f"{plan:g}h" if isinstance(plan, (int, float)) else "—"
+        L.append(
+            f"  · {p.get('label')} [{p.get('key')}] {p.get('status')} · "
+            f"进度 {prog.get('units_done')}/{prog.get('units_total')} "
+            f"({prog.get('pct')}%, 主干 {prog.get('core_pct')}%) · "
+            f"节奏 {pace_info.get('label')} · "
+            f"本周 {p.get('week_actual_h')}h / 计划 {plan_s} · 下一课 {nxt_s}"
+        )
+        warns = p.get("warnings") or []
+        if warns:
+            L.append(f"    格式提示 {len(warns)} 条")
+    return L
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if any(a in ("-h", "--help") for a in argv):
-        print("用法: python -m review_tool tutor [YYYY-MM-DD] [--json]")
+        print("用法: python -m review_tool tutor [YYYY-MM-DD] [--json] [--paths|--no-paths]")
         print("      今日待复习 + 本周主题/投入/产出物（独立指标区）")
         print("      F2：learn_h 兜底 + 微信读书/ClickUp 书单旁证（软失败）")
+        print("      LP：默认附学习路径段；--no-paths 关闭")
         print(
             f"      证据链: clickup --list {LEARNING_LIST_IDS[0]}"
             "   # v1.24.0 起并入日常事务"
@@ -523,13 +613,22 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     as_json = "--json" in argv
+    include_paths = "--no-paths" not in argv
+    if "--paths" in argv:
+        include_paths = True
     args = [a for a in argv if not a.startswith("--")]
     as_of = args[0] if args else None
 
     conn = init_db()
     try:
         # CLI 默认拉旁证（LEARNING_WEEK_RULES）；失败软降级，rc 仍 0
-        data = collect(conn, as_of=as_of, rebuild=True, include_booklist=None)
+        data = collect(
+            conn,
+            as_of=as_of,
+            rebuild=True,
+            include_booklist=None,
+            include_paths=include_paths,
+        )
         if as_json:
             print(json.dumps(data, ensure_ascii=False, indent=2))
         else:

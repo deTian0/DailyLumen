@@ -192,6 +192,7 @@ class TestStewardWeek(unittest.TestCase):
         self.assertIn("nutrition.collect", data["nutrition"]["source"])
         self.assertIn("habits.collect", data["habits"]["source"])
         self.assertIn("tutor.collect", data["learning"]["source"])
+        self.assertIn("paths", data["learning"])
         text = render(data)
         for title in ("四维", "体征", "训练", "饮食", "习惯", "学习"):
             self.assertIn(title, text)

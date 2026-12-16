@@ -326,6 +326,7 @@ def collect_week(
             "week": tutor_data.get("week"),
             "due_today": tutor_data.get("due_today"),
             "overdue": tutor_data.get("overdue"),
+            "paths": tutor_data.get("paths") or [],
             "source": _SRC["tutor"],
         },
         "sources": [
@@ -580,6 +581,17 @@ def render_week(data: dict) -> str:
     due_n = len(learn.get("due_today") or [])
     od_n = len(learn.get("overdue") or [])
     L.append(f"  待复习 {due_n} ｜ 逾期 {od_n}（详情 CLI: tutor）")
+    paths = learn.get("paths") or []
+    if paths:
+        bits = []
+        for p in paths[:3]:
+            prog = p.get("progress") or {}
+            pace_info = p.get("pace") or {}
+            bits.append(
+                f"{p.get('label')} {prog.get('pct')}%/{pace_info.get('label')}"
+            )
+        extra = f" 等{len(paths)}条" if len(paths) > 3 else ""
+        L.append("  路径 " + "；".join(bits) + extra)
     L.append("")
     L.append("六段数字均可对照各 source CLI 复核；编排层无独立计算。")
     return "\n".join(L)

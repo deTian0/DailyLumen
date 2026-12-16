@@ -204,7 +204,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "nutrition": (_lazy(".reports.nutrition"), "nutrition [YYYY-MM-DD] [--json]"),
     "promises": (
         _lazy(".reports.promises"), "promises [起始日期] [结束日期] [--json]"),
-    "tutor": (_lazy(".reports.tutor"), "tutor [YYYY-MM-DD] [--json]"),
+    "tutor": (_lazy(".reports.tutor"), "tutor [YYYY-MM-DD] [--json] [--paths|--no-paths]"),
     "path": (
         _lazy(".reports.path"),
         "path list|show|next|check|new … [--json]"),
