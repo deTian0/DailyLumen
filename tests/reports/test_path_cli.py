@@ -1,0 +1,112 @@
+"""reports.path CLI 测试（LP-C7）。"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from review_tool import __main__ as cli
+from review_tool.reports import path as path_mod
+
+CURRICULUM = """---
+path: demo
+label: 演示
+aliases: [demo-alias]
+status: active
+start: 2026-12-01
+weekly_hours: 4
+---
+
+## M01 基础 ｜ 先修：无
+- [x] U01 甲 ｜ 1h ｜ x
+- [ ] U02 乙 ｜ 1h ｜ x ⟲
+## M02 进阶 ｜ 先修：M01
+- [ ] U01 丙 ｜ 2h ｜ x
+"""
+
+
+def _write_curriculum(root: str, text: str = CURRICULUM, dirname: str = "demo") -> str:
+    d = Path(root) / dirname
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / "02-课程体系.md"
+    p.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+    return str(d)
+
+
+class TestPathCli(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        _write_curriculum(self.root)
+
+    def tearDown(self):
+        for base, dirs, files in os.walk(self.root, topdown=False):
+            for f in files:
+                os.remove(os.path.join(base, f))
+            for d in dirs:
+                os.rmdir(os.path.join(base, d))
+        os.rmdir(self.root)
+
+    def _run(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = path_mod.main(["--root", self.root, "--as-of", "2026-12-15", *argv])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_list_and_show_json(self):
+        rc, out, _ = self._run(["list", "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["paths"][0]["key"], "demo")
+        rc, out, _ = self._run(["show", "demo", "--json"])
+        self.assertEqual(rc, 0)
+        show = json.loads(out)
+        self.assertEqual(show["progress"]["units_done"], 1)
+        self.assertTrue(show["next_units"][0]["redo"])
+
+    def test_next_and_check(self):
+        rc, out, _ = self._run(["next", "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["paths"][0]["units"][0]["id"], "U02")
+        rc, out, _ = self._run(["check", "--json"])
+        self.assertEqual(rc, 0)
+        chk = json.loads(out)
+        self.assertTrue(chk["ok"])
+
+    def test_check_errors_exit_1(self):
+        bad = CURRICULUM.replace("先修：无", "先修：M99")
+        _write_curriculum(self.root, bad, dirname="bad")
+        # also keep demo; check all
+        rc, out, _ = self._run(["check", "bad", "--json"])
+        self.assertEqual(rc, 1)
+        data = json.loads(out)
+        self.assertFalse(data["ok"])
+
+    def test_new_and_refuse_overwrite(self):
+        with tempfile.TemporaryDirectory() as td:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = path_mod.main(["--root", td, "new", "宏观", "--key", "econ", "--json"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(out.getvalue())
+            self.assertTrue(payload["ok"])
+            self.assertTrue(os.path.isdir(payload["path"]))
+            out2, err2 = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out2), contextlib.redirect_stderr(err2):
+                rc2 = path_mod.main(["--root", td, "new", "宏观", "--key", "econ", "--json"])
+            self.assertEqual(rc2, 1)
+
+    def test_route_registered(self):
+        self.assertIn("path", cli.ROUTES)
+        self.assertTrue(cli.ROUTES["path"][1].startswith("path "))
+        text = cli.usage()
+        self.assertIn("path ", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
