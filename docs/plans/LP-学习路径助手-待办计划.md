@@ -220,7 +220,7 @@ weekly_hours: 4
   - 双模式严格守界：`workbuddy` 模式输出结构化素材包供宿主 AI 接手；`deepseek`（OpenAI 兼容 API）模式复用 L1 接入层，**外发前必经脱敏 + `--preview`；CLI `--apply` 外发另须 `--yes-send`**。
   - 测试：脱敏回归测试（隐私不外泄）、mock LLM 契约测试、`--preview` 零写盘。
 
-- [ ] **LP-N5 投入校准、未归类提示与看板增强**
+- [x] **LP-N5 投入校准、未归类提示与看板增强** · `4dee1b9`
   - `tutor.py` 路径段末附「本周未归类学习主题」提示，便于补充 `aliases`。
   - `path stats <key> [--json]`：统计「已完成单元预计总时长 vs `learning_logs` 实际总时长」，输出个人估算系数，反哺后续排期。
   - Web `Life.jsx` 学习路径区增加状态筛选（进行中 / 暂停 / 已完成）与单路径只读详情抽屉（知识地图摘要、选材表、近期周检）。
