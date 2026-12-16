@@ -207,8 +207,8 @@ weekly_hours: 4
     - API & Web：`GET /api/paths/{key}/cards/due`（只读）、`POST /api/cards/{card_key}/review`（写模式翻卡评分）。
   - 测试：`reviews.example.db` 升级与幂等、`--dry-run` 不改库、`core/cards.py` 覆盖率 ≥95%、API 与前端测。
 
-- [ ] **LP-N3 微信读书划线自动归档**
-  - `core/curriculum.py` 增加纯函数：解析 `选材表.md` 书名映射、格式化带 `<!-- weread:<id> -->` 幂等去重标记的摘录块。
+- [x] **LP-N3 微信读书划线自动归档** · `5773c26`
+  - `core/weread_archive.py`（零 I/O，与 curriculum 并列）纯函数：解析 `选材表.md` 书名映射、格式化带 `<!-- weread:<id> -->` 幂等去重标记的摘录块。
   - 新建 `review_tool/pipeline/weread_archive.py`：复用 `integrations/weread` 拉取划线 → 匹配到路径 `笔记/微信读书摘录-<书名>.md` 或对应单元笔记 `## 微信读书摘录` 段；默认 `--dry-run` 预览新增条数，加 `--apply` 先备份再幂等追加，**绝不覆写手写段落**；鉴权/网络失败 soft-fail（rc=0 段内提示）。
   - CLI：`path sync-weread <key> [--apply] [--json]`。
   - 测试：mock 微信读书返回，验证重复运行 0 新增、手写内容零改动、异常 soft-fail。
