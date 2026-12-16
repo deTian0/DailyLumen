@@ -1,0 +1,72 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PathCard } from './PathCard'
+
+vi.mock('../lib/api', () => ({
+  api: {
+    life: vi.fn(),
+  },
+}))
+
+import { api } from '../lib/api'
+
+const samplePaths = [
+  {
+    key: 'demo',
+    label: '演示路径',
+    status: 'active',
+    progress: { units_done: 1, units_total: 3, pct: 33.3, core_pct: 50 },
+    pace: { label: '正常', expected_h: 4, actual_h: 4 },
+    next: { module_id: 'M01', id: 'U02', name: '单元乙', redo: true },
+    week_actual_h: 1.5,
+    weekly_hours: 4,
+  },
+]
+
+describe('PathCard', () => {
+  beforeEach(() => {
+    api.life.mockReset()
+  })
+
+  it('renders empty hint', () => {
+    render(<PathCard paths={[]} />)
+    expect(screen.getByText(/暂无学习路径/)).toBeTruthy()
+  })
+
+  it('shows progress pace and next unit neutrally', () => {
+    render(<PathCard paths={samplePaths} date="2026-12-16" />)
+    expect(screen.getByText('演示路径')).toBeTruthy()
+    expect(screen.getByText('正常')).toBeTruthy()
+    expect(screen.getByText(/下一课 M01-U02 单元乙 ⟲/)).toBeTruthy()
+    expect(screen.queryByText(/落后|警告/)).toBeNull()
+  })
+
+  it('expands module tree via path detail API', async () => {
+    api.life.mockResolvedValue({
+      data: {
+        key: 'demo',
+        modules: [
+          {
+            id: 'M01',
+            name: '基础',
+            elective: false,
+            prereqs: [],
+            units_done: 1,
+            units_total: 2,
+            units: [
+              { id: 'U01', name: '甲', done: true, redo: false, hours: 1 },
+              { id: 'U02', name: '乙', done: false, redo: true, hours: 1 },
+            ],
+          },
+        ],
+      },
+      text: '',
+    })
+    render(<PathCard paths={samplePaths} date="2026-12-16" />)
+    fireEvent.click(screen.getByRole('button', { name: '展开模块树' }))
+    await waitFor(() => expect(api.life).toHaveBeenCalled())
+    expect(api.life.mock.calls[0][0]).toBe('paths/demo')
+    expect(await screen.findByText(/M01 基础/)).toBeTruthy()
+    expect(screen.getByText(/U02 乙/)).toBeTruthy()
+  })
+})

@@ -9,6 +9,7 @@ import { DraftWrite } from '../components/DraftsWrite'
 import { KeepStrongWrite } from '../components/KeepStrongWrite'
 import { KeepstrongSyncWrite } from '../components/KeepstrongSyncWrite'
 import { PromiseDetailList } from '../components/life/PromiseDetailList'
+import { PathCard } from '../components/PathCard'
 import { WriteFlow } from '../components/WriteFlow'
 
 // habits sync 预览：只列将写入 habit_logs 的行；personal_tracks 明示不动（R3 分区）
@@ -128,6 +129,7 @@ function Highlights({ id, d }) {
         <Stat label="今日待复习" value={(d.due_today || []).length} />
         <Stat label="逾期复习" value={(d.overdue || []).length} tone={(d.overdue || []).length ? 'red' : 'green'} />
         <Stat label="队列总量" value={d.queue_total ?? '—'} sub="以最近一次 CLI tutor 重建为准" />
+        <Stat label="学习路径" value={(d.paths || []).length} sub="进度只读展示，不催不告警" />
       </section>
     )
   }
@@ -270,6 +272,9 @@ export default function Life({ toast, health }) {
                 <div className="banner" role="note">
                   看板不重建复习队列；如需刷新队列请在命令行执行 <code>python -m review_tool tutor</code>。
                 </div>
+              )}
+              {tab === 'tutor' && res.data.data && (
+                <PathCard paths={res.data.data.paths || []} date={pickedDate || res.data.data.as_of} />
               )}
               {res.data.data && <Highlights id={tab} d={res.data.data} />}
               {tab === 'habits' && (
