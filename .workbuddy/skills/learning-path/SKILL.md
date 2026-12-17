@@ -7,7 +7,7 @@ agent_created: true
 # 学习路径助手（Learning Path / LP）
 
 > 口径与权威归属见 `docs/设计说明.md`「学习路径（LP）」与 skill `dailylumen-conventions`。
-> 可执行计划：`docs/plans/LP-学习路径助手-待办计划.md`。
+> 实施记录：`docs/archive/plans/LP-学习路径助手-待办计划.md`。
 > 解析与 CLI 落地后：`path list|show|next|check|new`；进度权威 = 各主题目录下的 `02-课程体系.md`。
 >
 > ⛔ **不催不告警**：进度与节奏只中性展示；不进四维、不进 `doctor` 红绿灯。

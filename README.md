@@ -139,6 +139,7 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `ingest [路径1.md 路径2.md …] [--overwrite] [--prune-tracks] [--allow-ai-draft] [--mirror]` | 解析并入库（支持多文件；默认跳过含「草稿/待人审」的未定稿；`--allow-ai-draft` 强制；`--mirror` 从镜像读） |
 | `mirror [--apply] [--src DIR] [--target DIR] [--no-prune] [--force]` | 把 local/ 未追踪文件镜像到 Obsidian vault（默认 dry-run；manifest+hash 守护同步删除；`.env` 永不镜像） |
 | `week [ISO周] [--json] [--write] [--polish]` / `month …` | 周 / 月分析；`--write` 落盘骨架；`--polish` 仅润色叙述（deepseek / R1）；`month --deep` 深评素材 |
+| `review-quarter <YYYYQN>` / `review-year <YYYY>` | 季报 / 年报汇总生成 |
 | `week-done [ISO周] [--json]`                         | 本周做成了什么：ClickUp 完成 + 复盘三件事只读清单（FR-A4） |
 | `ai-context [YYYY-MM-DD]`                            | 输出「七、AI 评价与建议」的确定性上下文                  |
 | `llm-day --image PATH [--image …] --date D [--kind …] [--review] [--write] [--archive-inbox]` | 一键：多图 vision → 可选评价草稿（默认 dry-run；仅 deepseek；收工摘要） |
@@ -171,7 +172,11 @@ uv run python -m review_tool serve            # → http://127.0.0.1:8765/ ，�
 | `fuse`                                               | 熔断检测：低分双条件（<6 且低于自身 28 日基线 ≥1 分）连续 3 天 + 相对基线偏离（长期低位不算熔断，退出码 0） |
 | `sync-docs [--check]`                                | 把库里的四维分回写到复盘 md（数据块 + 六章表格）            |
 | `recompute-scores [--apply]`                         | 按当前规则重算库中四维 / 系统分（默认只试算）               |
-| `export [--format csv\|json] [--out DIR] [--stdout]` | 导出结构化数据                                |
+| `export [--format csv\|json] [--out DIR] [--stdout]` | 导出结构化数据（含 v18 睡眠字段及可选表） |
+| `import [--dir DIR] [--yes] [--dry-run] [--watch]`   | 通用目录导入（小米导出包 / Health Connect CSV / JSON；hash 去重） |
+| `backup [--encrypt] [--list]` / `restore <file> --yes` | SQLite 安全备份（支持加密）与恢复 |
+| `migrate [--dry-run] [--verbose]`                    | 幂等执行数据库迁移（当前 schema v19） |
+| `serve [--host H] [--port P] [--enable-write]`       | 启动 Web 生活管家看板（默认只读；写操作须 `--enable-write`） |
 | `stats [--json]`                                     | 一键统计：md 篇数 / 入库天数 / 打卡行 / 断更空洞（文档取数用） |
 | `chart [--type body\|training\|nutrition\|all] [--out DIR] [--stdout]` | 离线 SVG：默认四维趋势；body/训练柱/热量双轴 |
 | `correlate [--json] [--min-samples N] [--month YYYYMM]` | 跨维关联（睡眠/深睡/屏幕/深度工作/训练/体重/热量/学习；样本不足 10 仅观察） |
@@ -228,7 +233,7 @@ python -m review_tool ingest --overwrite
 
 ```bash
 pip install -e .                               # 安装 pydantic*
-python -m unittest discover -s tests -t .      # 见变更日志 / 全量跑测试数
+.\.venv\Scripts\python.exe -m pytest -q        # 全量跑（当前 1801 passed, 2 skipped）
 ```
 
 覆盖：解析三种格式 / 打卡归一化 / 徒手训练折算 / 迁移幂等与表重建自愈 /  
