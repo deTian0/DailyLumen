@@ -323,8 +323,11 @@ def parse_app_usage_rows(raw: Any) -> list[dict[str, Any]]:
         name = str(item.get("app_name") or item.get("name") or "").strip()
         if not name:
             continue
+        raw_minutes = item.get("minutes")
+        if raw_minutes is None:
+            continue
         try:
-            minutes = float(item.get("minutes"))
+            minutes = float(raw_minutes)
         except (TypeError, ValueError):
             continue
         if not math.isfinite(minutes) or minutes < 0:

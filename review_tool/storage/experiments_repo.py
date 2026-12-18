@@ -45,7 +45,10 @@ def insert_proposed(
             _now(),
         ),
     )
-    return int(cur.lastrowid)
+    lastrowid = cur.lastrowid
+    if lastrowid is None:
+        raise RuntimeError("insert experiments: missing lastrowid")
+    return int(lastrowid)
 
 
 def count_active(conn: sqlite3.Connection) -> int:

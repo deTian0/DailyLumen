@@ -533,9 +533,9 @@
   display: inline-block; padding: 1px 8px; border-radius: 999px;
   border: 1px solid; font-size: 0.78rem; font-weight: 600; line-height: 1.4;
 }
-.src-badge--shot { color: #0b4f8a; background: #d6eafc; border-color: #2b7bb9; }
-.src-badge--export { color: #4a2c0b; background: #f3e2c7; border-color: #a06b2a; }
-.src-badge--manual { color: #3b3b3b; background: #e8e8e8; border-color: #777; }
+.src-badge--shot { color: var(--badge-shot-fg); background: var(--badge-shot-bg); border-color: var(--badge-shot-border); }
+.src-badge--export { color: var(--badge-export-fg); background: var(--badge-export-bg); border-color: var(--badge-export-border); }
+.src-badge--manual { color: var(--badge-manual-fg); background: var(--badge-manual-bg); border-color: var(--badge-manual-border); }
 .conflict-panel ul { margin: 4px 0 0; padding-left: 1.2em; }
 .intake-findings { margin: 8px 0 0; padding-left: 1.1em; }
 .intake-findings li { margin: 2px 0; }

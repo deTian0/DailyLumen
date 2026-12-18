@@ -486,7 +486,9 @@ def load_settings(
 
     try:
         # 生产路径：pydantic-settings 读 os.environ + env_file
-        return Settings(_env_file=path)
+        # _env_file 是 BaseSettings 运行时支持的 init 设置，stubs 未暴露
+        init_kwargs: dict[str, Any] = {"_env_file": path}
+        return Settings(**init_kwargs)
     except ValidationError as e:
         raise _wrap_validation_error(e) from e
     except PydanticSettingsError as e:
