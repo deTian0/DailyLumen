@@ -90,7 +90,6 @@ def main(argv: list[str] | None = None) -> int:
         info = rebuild_search_index()
         print(f"已重建检索库: {info['path']} · {info['docs']} 篇")
         return 0
-    # 查询委托 reports.search
-    from ..reports import search as search_report
-
-    return search_report.main(argv)
+    print("查询请用: python -m review_tool search <关键词>", file=sys.stderr)
+    print("本模块仅负责 --rebuild；CLI 路由指向 reports.search。", file=sys.stderr)
+    return 2

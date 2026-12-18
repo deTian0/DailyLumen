@@ -154,7 +154,9 @@ class TestDraftsRoute(unittest.TestCase):
     def test_plan_routes(self):
         key = "e1-test-key"
         env = {"CLICKUP_API_KEY": "pk_route_test"}  # 假凭据：绝无真网可能
-        with mock.patch("review_tool.pipeline.clickup.fetch_tasks",
+        # CI 无 list ID 时 collect 空跑不调 fetch → 200；须注入假 list 才能测 URLError→504
+        with mock.patch("review_tool.pipeline.clickup.CLICKUP_DAILY_IDS", ("L1",)), \
+             mock.patch("review_tool.pipeline.clickup.fetch_tasks",
                         side_effect=urllib.error.URLError("down")), \
              mock.patch("review_tool.config.DB_PATH", "no-such-dir/nope.db"):
             client = TestClient(

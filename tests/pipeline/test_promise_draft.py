@@ -92,7 +92,8 @@ class TestMain(unittest.TestCase):
         fetch = _fake_fetch([_task("1", "阅读 30min", due_date="1730123456000",
                                    date_closed=None)])
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with mock.patch("review_tool.pipeline.clickup.CLICKUP_DAILY_IDS", ("L1",)), \
+             redirect_stdout(buf):
             rc = promise_draft.main(["--date", "2026-10-23", "--stdout"],
                                     fetch=fetch, env={"CLICKUP_API_KEY": "pk_x"})
         self.assertEqual(rc, 0)
@@ -102,7 +103,8 @@ class TestMain(unittest.TestCase):
         fetch = _fake_fetch([_task("1", "阅读 30min", due_date="1730123456000",
                                    date_closed=None)])
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with mock.patch("review_tool.pipeline.clickup.CLICKUP_DAILY_IDS", ("L1",)), \
+             redirect_stdout(buf):
             rc = promise_draft.main(["--date", "2026-10-23", "--out", self.tmp],
                                     fetch=fetch, env={"CLICKUP_API_KEY": "pk_x"})
         self.assertEqual(rc, 0)

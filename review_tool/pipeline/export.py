@@ -14,7 +14,6 @@ from __future__ import annotations
 import csv
 import json
 import os
-import sqlite3
 import sys
 
 from ..config import EXPORT_DIR
@@ -85,7 +84,8 @@ def _optional_tables(conn) -> dict[str, list[dict]]:
             continue
         try:
             out[name] = [dict(r) for r in conn.execute(sql)]
-        except sqlite3.Error:
+        except Exception:
+            # 表结构异常时跳过该可选表，不引入 sqlite3 到 pipeline
             out[name] = []
     return out
 

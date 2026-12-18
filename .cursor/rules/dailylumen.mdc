@@ -30,3 +30,13 @@ alwaysApply: true
 4. **凭据与配置分层**：凭据、个人参数、ClickUp list ID 与 `DAILYLUMEN_LOCAL_MIRROR_DIR` 均放 `local/.env`，严禁硬编码或写入日志/报告。
 5. **`.gitignore` 与文件安全**：保持 `.workbuddy/*` + `!.workbuddy/skills/` 白名单；`.workbuddy/memory/YYYY-MM-DD.md` 仅追加不覆写；文本文件统一 UTF-8 + LF（`*.bat` 为 CRLF）。
 6. **交付纪律**：改动同步四处版本（`pyproject.toml` / `review_tool/__init__.py` / `README.md` / `docs/设计说明.md` + `uv.lock`），**不打 tag**，确保 `ruff check .` 与全量测试通过。
+
+## 自主执行规则（减少确认，一口气做完）
+
+- 全程自主完成，**不要中途向用户确认或提问**；按任务文档的编号顺序连续执行，每个任务完成并提交后直接进入下一个。
+- 文档已覆盖的情况自行按文档决定；文档没覆盖的产品决策，记录到对应计划文档的「待决策」后**跳过该任务继续做其他任务**，不要停下等待。
+- 一个任务一个 commit，提交信息 `type(scope): 描述 (任务编号)`；提交前先跑 `ruff check .` 与全量测试，失败先自行修复。
+- **只有以下情况才停止并汇报**：同一测试连续两次修不好；需要真实密钥或真实样例数据；将执行不可逆操作。
+- **不可逆操作（必须先问用户）**：`git push`、`git tag`、`git reset --hard`、`git clean`、改写 git 历史、删除 `local/` 下任何文件、批量删除目录、改版本号。
+- 终端命令统一用 `.\.venv\Scripts\python.exe -m ...` 或 `uv run ...`；不要为"确认环境"反复询问。
+- 结束时**一次性汇报**：完成清单、commit 哈希、测试数量与覆盖率、待决策项。

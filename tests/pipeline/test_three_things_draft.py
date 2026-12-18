@@ -134,7 +134,8 @@ class TestMain(unittest.TestCase):
                   status={"status": "complete", "type": "closed"}),
         ])
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with mock.patch("review_tool.pipeline.clickup.CLICKUP_DAILY_IDS", ("L1",)), \
+             redirect_stdout(buf):
             rc = three_things_draft.main(
                 ["--date", "2026-11-03", "--stdout"],
                 fetch=fetch, env={"CLICKUP_API_KEY": "pk_x"})
@@ -147,7 +148,8 @@ class TestMain(unittest.TestCase):
                   status={"status": "complete", "type": "closed"}),
         ])
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with mock.patch("review_tool.pipeline.clickup.CLICKUP_DAILY_IDS", ("L1",)), \
+             redirect_stdout(buf):
             rc = three_things_draft.main(
                 ["--date", "2026-11-03", "--out", self.tmp],
                 fetch=fetch, env={"CLICKUP_API_KEY": "pk_x"})
