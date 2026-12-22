@@ -13,7 +13,7 @@ from review_tool.reports.data_completeness import (
 )
 from review_tool.reports.doctor import diagnose
 from review_tool.reports.doctor import main as doctor_main
-from review_tool.reports.doctor_render import summarize
+from review_tool.reports.doctor_render import render, summarize
 from review_tool.storage.db import init_db
 from review_tool.storage.source_repo import get_sources_range, upsert_sources
 
@@ -130,6 +130,38 @@ class TestDataCompleteness(unittest.TestCase):
         text = buf.getvalue()
         self.assertIn("数据完整性", text)
         self.assertIn(rc, (0, 1))
+
+    def test_render_with_data_completeness_and_fuse_drift(self):
+        """回归：data_completeness 循环变量不覆盖 marks 字典，fuse 相对基线漂移可正常渲染。"""
+        self._ins_review("2099-01-10", sleep_h=7.0)
+        self.conn.commit()
+        result = diagnose(db_path=self.db, today=self.end)
+        result["fuse"] = {
+            "as_of": self.end,
+            "threshold": 60,
+            "absolute": [],
+            "drift": [
+                {
+                    "label": "健康",
+                    "baseline": 80.0,
+                    "recent": 65.0,
+                    "delta": -15.0,
+                    "moved": True,
+                },
+                {
+                    "label": "学习",
+                    "baseline": 60.0,
+                    "recent": 75.0,
+                    "delta": 15.0,
+                    "moved": True,
+                },
+            ],
+        }
+        rendered = render(result, encoding="utf-8")
+        self.assertIn("[近14天客观指标来源]", rendered)
+        self.assertIn("[相对基线]", rendered)
+        self.assertIn("▼ -15.00", rendered)
+        self.assertIn("▲ +15.00", rendered)
 
 
 if __name__ == "__main__":

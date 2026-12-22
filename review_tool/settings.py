@@ -33,7 +33,7 @@ _LEGACY_ENV_PATH = os.path.join(_BASE_DIR, ".env")
 
 # 练练健身（KeepStrong）内置默认 —— M17 客户端与 .env.example 共用
 DEFAULT_KEEPSTRONG_BASE_URL = "https://lianlian.gzyunke.cn"
-DEFAULT_KEEPSTRONG_SKILL_VERSION = "1.29.0"
+DEFAULT_KEEPSTRONG_SKILL_VERSION = "1.33.0"
 DEFAULT_KEEPSTRONG_AGENT_NAME = "WorkBuddy"
 DEFAULT_KEEPSTRONG_TIMEOUT_S = 30.0
 DEFAULT_KEEPSTRONG_CACHE_DIR = os.path.join(_BASE_DIR, ".workbuddy", "cache")
@@ -58,7 +58,7 @@ ALLOWED_LLM_MODES = frozenset({"workbuddy", "deepseek"})
 
 # 微信读书 Agent Gateway（F2 书单旁证只读）
 DEFAULT_WEREAD_BASE_URL = "https://i.weread.qq.com/api/agent/gateway"
-DEFAULT_WEREAD_SKILL_VERSION = "1.0.6"
+DEFAULT_WEREAD_SKILL_VERSION = "1.0.7"
 DEFAULT_WEREAD_TIMEOUT_S = 30.0
 
 # 环境变量名 ↔ 字段（错误消息与手工映射用）

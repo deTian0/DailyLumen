@@ -49,7 +49,7 @@ def render(result: dict, *, encoding: str | None = None) -> str:
     ✓ / ⚠️ 等符号，整套降级为 ``[OK]`` / ``[!]`` / ``[x]``（Windows GBK 控台）。
     """
     m = marks_for_encoding(encoding)
-    ok, warn, crit = m["ok"], m["warn"], m["crit"]
+    ok, warn, crit, up, down = m["ok"], m["warn"], m["crit"], m["up"], m["down"]
     L: list[str] = []
 
     L.append("=" * 52)
@@ -230,16 +230,16 @@ def render(result: dict, *, encoding: str | None = None) -> str:
         L.append("")
         L.append("[近14天客观指标来源]")
         L.append(f"  窗口 {dc.get('start')} → {dc.get('end')}")
-        for m in dc.get("metrics") or []:
-            miss = m.get("missing_days") or []
+        for metric in dc.get("metrics") or []:
+            miss = metric.get("missing_days") or []
             if miss:
                 sample = ", ".join(miss[:5]) + ("…" if len(miss) > 5 else "")
                 L.append(
-                    f"  {warn} {m.get('label', m.get('field'))}: "
+                    f"  {warn} {metric.get('label', metric.get('field'))}: "
                     f"缺 {len(miss)} 日（{sample}）"
                 )
             else:
-                L.append(f"  {ok} {m.get('label', m.get('field'))}: 窗口内均有")
+                L.append(f"  {ok} {metric.get('label', metric.get('field'))}: 窗口内均有")
         L.append("     → 补录：读图 / 文件导入（Web 复盘 · 上下文）")
 
     L.append("")
@@ -504,7 +504,7 @@ def render(result: dict, *, encoding: str | None = None) -> str:
             L.append(f"  [相对基线] 近 {FUSE_RULES['recent_days']} 日 vs 之前 "
                      f"{FUSE_RULES['baseline_days']} 日，变化明显的维度:")
             for d in moved:
-                arrow = m["up"] if d["delta"] > 0 else m["down"]
+                arrow = up if d["delta"] > 0 else down
                 L.append(f"     {d['label']} {d['baseline']} → {d['recent']}  "
                          f"{arrow} {d['delta']:+.2f}")
         elif fuse.get("drift"):

@@ -19,7 +19,7 @@ from .creds import CredError, load_api_key
 Opener = Callable[..., Any]
 
 DEFAULT_BASE_URL = "https://i.weread.qq.com/api/agent/gateway"
-DEFAULT_SKILL_VERSION = "1.0.6"
+DEFAULT_SKILL_VERSION = "1.0.7"
 DEFAULT_TIMEOUT_S = 30.0
 
 
