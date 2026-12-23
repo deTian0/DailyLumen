@@ -42,6 +42,7 @@ import sys
 import urllib.error
 
 from ..config import (
+    CLICKUP_BACKFILL_PREFIX,
     CLICKUP_BASE_URL,
     CLICKUP_DAILY_IDS,
     CLICKUP_INBOX_PREFIX,
@@ -166,9 +167,10 @@ def _status_type(t: dict) -> str:
 def select_completed(tasks: list[dict], day: str, *, tz_hours: int | None = None,
                      rule: dict | None = None) -> list[dict]:
     """当日完成：归属日（``date_closed``，含「次日早上补勾」回拨）落在 ``day``，
-    按完成时刻升序。"""
+    按完成时刻升序；带 ``CLICKUP_BACKFILL_PREFIX`` 的历史补录不计入。"""
     hit = [t for t in tasks
            if t.get("date_closed")
+           and not (t.get("name") or "").startswith(CLICKUP_BACKFILL_PREFIX)
            and completion_day(t, tz_hours=tz_hours, rule=rule) == day]
     return sorted(hit, key=lambda t: int(t["date_closed"]))
 

@@ -157,6 +157,12 @@ class TestRebate(unittest.TestCase):
                          ["整理代办清单"])
         self.assertEqual(cu.select_completed(tasks, "2026-10-15"), [])
 
+    def test_select_completed_excludes_backfill_items(self):
+        """历史补录（API 不能回填 date_closed）带 [补录 前缀，不得计入当日完成。"""
+        tasks = [self._t("真完成", closed="2026-10-14T18:00"),
+                 self._t("[补录 10-10] 历史事项", closed="2026-10-14T09:30")]
+        self.assertEqual([t["name"] for t in cu.select_completed(tasks, DAY)], ["真完成"])
+
     def test_open_items_unaffected(self):
         """回拨只管已完成项 —— 未完成任务仍按 due 判「当日到期」。"""
         t = _task("o", "今天到期没做", due="2026-10-14T09:00", status="to do")

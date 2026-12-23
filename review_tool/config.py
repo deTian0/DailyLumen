@@ -613,6 +613,11 @@ CLICKUP_REBATE = {
     "lookback_days": 1,     # due 必须落在前 1 天内（＝恰为前一天）
 }
 
+# 历史补录任务前缀（2026-12-23）：ClickUp API 不支持回填 date_closed
+# （PUT 返回 200 但服务端忽略），事后补录的历史事项带此前缀，
+# 在「当日完成」素材中排除，避免整批堆到补录当天、伪造当日行为证据。
+CLICKUP_BACKFILL_PREFIX = "[补录 "
+
 # 采集哪些 list —— 按需增删。``daily=True`` 的是默认每日素材来源。
 CLICKUP_LISTS = [
     # v1.24.0：原「成长课 · 14周计划」(<CLICKUP_LIST_ID>) 与「阅读与学习」(<CLICKUP_LIST_ID>)
