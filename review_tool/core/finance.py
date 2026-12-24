@@ -55,8 +55,15 @@ def compute_net_worth_dict(
     snaps: list[dict[str, Any]],
     snapshot_month: str,
     recent_spends: list[float],
+    *,
+    rigid_spends: list[float] | None = None,
 ) -> dict[str, Any] | None:
-    """根据余额快照与近 6 月支出计算净资产与应急金覆盖月数。"""
+    """根据余额快照与近 6 月支出计算净资产与双口径应急金覆盖月数。
+
+    - ``emergency_months_total``：保守口径（流动资产 ÷ 近 6 月总支出均值）
+    - ``emergency_months_rigid``：极限生存口径（流动资产 ÷ 近 6 月刚性支出均值）
+    - ``emergency_months``：与保守口径一致，保留旧字段兼容
+    """
     if not snaps:
         return None
 
@@ -76,11 +83,20 @@ def compute_net_worth_dict(
     net_worth = total_asset + total_debt
     pos_spends = [v for v in recent_spends if v > 0]
     avg_6m_spend = round(sum(pos_spends) / len(pos_spends), 2) if pos_spends else None
-    emergency_months = (
+    em_total = (
         round(liquid_asset / avg_6m_spend, 2)
         if avg_6m_spend and avg_6m_spend > 0
         else None
     )
+
+    pos_rigid = [v for v in (rigid_spends or []) if v > 0]
+    avg_6m_rigid = round(sum(pos_rigid) / len(pos_rigid), 2) if pos_rigid else None
+    em_rigid = (
+        round(liquid_asset / avg_6m_rigid, 2)
+        if avg_6m_rigid and avg_6m_rigid > 0
+        else None
+    )
+
     return {
         "snapshot_month": snapshot_month,
         "total_asset": round(total_asset, 2),
@@ -88,7 +104,10 @@ def compute_net_worth_dict(
         "net_worth": round(net_worth, 2),
         "liquid_asset": round(liquid_asset, 2),
         "avg_6m_spend": avg_6m_spend,
-        "emergency_months": emergency_months,
+        "avg_6m_rigid_spend": avg_6m_rigid,
+        "emergency_months": em_total,
+        "emergency_months_total": em_total,
+        "emergency_months_rigid": em_rigid,
     }
 
 

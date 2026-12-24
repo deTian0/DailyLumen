@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import statistics
 from collections import defaultdict
@@ -15,6 +16,8 @@ from datetime import datetime
 from typing import Any
 
 from ..core.finance import (
+    NATURE_RIGID,
+    classify_expense_nature,
     compute_net_worth_dict,
     prev_month,
     summarize_cross_insights,
@@ -291,17 +294,54 @@ def upsert_budget(
     return {"month": m, "cat1": c, "amount": amt, "updated_at": ts}
 
 
+def list_raw_budgets(conn: sqlite3.Connection, month: str) -> dict[str, float]:
+    """查询指定月（或 ``default``）原始预算行（不含回退合并）。"""
+    rows = conn.execute(
+        "SELECT cat1, amount FROM fin_budgets WHERE month=?",
+        (month.strip(),),
+    ).fetchall()
+    return {str(r[0]): round(float(r[1]), 2) for r in rows}
+
+
 def get_effective_budgets(conn: sqlite3.Connection, month: str) -> dict[str, float]:
     """获取某月生效的预算映射：当月未设置的分类回退到 ``month='default'``。"""
     out: dict[str, float] = {}
     for m in ("default", month.strip()):
-        rows = conn.execute(
-            "SELECT cat1, amount FROM fin_budgets WHERE month=?",
-            (m,),
-        ).fetchall()
-        for r in rows:
-            out[str(r[0])] = round(float(r[1]), 2)
+        out.update(list_raw_budgets(conn, m))
     return out
+
+
+def _recent_6m_spends(conn: sqlite3.Connection, end_month: str) -> tuple[list[float], list[float]]:
+    """返回截至 ``end_month`` 的近 6 个月 ``(total_spends, rigid_spends)``。"""
+    if not _table_exists(conn, "fin_transactions"):
+        return [], []
+    win_months: list[str] = [end_month]
+    cur = end_month
+    for _ in range(5):
+        cur = prev_month(cur)
+        win_months.append(cur)
+    ph = ",".join("?" * len(win_months))
+    tx_rows = conn.execute(
+        "SELECT t.month, COALESCE(o.cat1, t.cat1), COALESCE(o.cat2, t.cat2), t.amount "
+        "FROM fin_transactions t "
+        "LEFT JOIN fin_txn_overrides o ON o.txn_hash = t.txn_hash "
+        f"WHERE t.counts_in_spend=1 AND t.month IN ({ph})",
+        tuple(win_months),
+    ).fetchall()
+    rigid_by_m: dict[str, float] = defaultdict(float)
+    all_by_m: dict[str, float] = defaultdict(float)
+    for tr in tx_rows:
+        m_k = str(tr[0])
+        c1 = str(tr[1] or "")
+        c2 = str(tr[2] or "")
+        amt = float(tr[3] or 0.0)
+        all_by_m[m_k] += amt
+        if classify_expense_nature(c1, c2) == NATURE_RIGID:
+            rigid_by_m[m_k] += amt
+    return (
+        [v for v in all_by_m.values() if v > 0],
+        [v for v in rigid_by_m.values() if v > 0],
+    )
 
 
 def upsert_override(
@@ -575,14 +615,8 @@ def compute_monthly_summary(conn: sqlite3.Connection, month: str) -> dict[str, A
     if not snaps:
         snaps = list_balance_snapshots(conn, month=pm)
         snap_month = pm
-    avg_rows = conn.execute(
-        "SELECT month, SUM(amount) FROM fin_transactions "
-        "WHERE counts_in_spend=1 AND month<=? "
-        "GROUP BY month ORDER BY month DESC LIMIT 6",
-        (m,),
-    ).fetchall()
-    recent_spends = [float(r[1] or 0.0) for r in avg_rows]
-    nw = compute_net_worth_dict(snaps, snap_month, recent_spends)
+    recent_spends, rigid_spends = _recent_6m_spends(conn, m)
+    nw = compute_net_worth_dict(snaps, snap_month, recent_spends, rigid_spends=rigid_spends)
 
     return summarize_transactions(
         m,
@@ -634,3 +668,380 @@ def compute_cross_insights(conn: sqlite3.Connection, month: str) -> dict[str, An
             training_count = int(row[0])
 
     return summarize_cross_insights(m, txns, daily_reviews, learn_minutes, training_count)
+
+
+# ---------------------------------------------------------------------------
+# F5 / F4 / F3：年度账单与订阅断舍离 / 净资产与应急金曲线 / 饮食花费 vs 健康
+# ---------------------------------------------------------------------------
+
+_SUB_KEYWORDS_RE = re.compile(
+    r"订阅|会员|VIP|Plus|Pro|iCloud|音乐|视频|网盘|ChatGPT|Cursor|Claude|Spotify|Netflix|YouTube",
+    re.IGNORECASE,
+)
+
+_DIET_MEAL_CAT2 = {"早午晚餐", "早餐", "午餐", "晚餐", "正餐", "外卖", "食堂", "聚餐"}
+_DIET_DRINK_SNACK_KW = ("饮品", "咖啡", "奶茶", "饮料", "水果", "零食", "甜点", "茶饮", "酒水")
+
+
+def _normalize_sub_name(merchant: str, note: str, cat2: str) -> str:
+    """把同一订阅/会员的多笔流水归并到易读名称。"""
+    raw = (merchant or note or cat2 or "未知订阅").strip()
+    # 去掉日期/订单号类尾巴，保持短名
+    cleaned = re.sub(r"[\s\-_/]*\d{4,}[^\s]*", "", raw).strip()
+    if len(cleaned) > 28:
+        cleaned = cleaned[:28].rstrip()
+    return cleaned or raw[:28]
+
+
+def list_available_years(conn: sqlite3.Connection) -> list[int]:
+    """返回库中存在财务流水的年份（降序）。"""
+    if not _table_exists(conn, "fin_transactions"):
+        return []
+    rows = conn.execute(
+        "SELECT DISTINCT substr(month, 1, 4) FROM fin_transactions ORDER BY 1 DESC"
+    ).fetchall()
+    out: list[int] = []
+    for r in rows:
+        if r[0] and str(r[0]).isdigit():
+            out.append(int(r[0]))
+    return out
+
+
+def compute_annual_summary(conn: sqlite3.Connection, year: int) -> dict[str, Any]:
+    """F5：年度 12 个月收支总览、订阅/会员排行、小额高频漏水、Top 10 分类。"""
+    y = int(year)
+    y_prefix = f"{y:04d}-"
+
+    if not _table_exists(conn, "fin_transactions"):
+        return {
+            "year": y,
+            "available": False,
+            "income_total": 0.0,
+            "expense_total": 0.0,
+            "net_saving": 0.0,
+            "saving_rate": None,
+            "months": [],
+            "subscriptions": [],
+            "subscriptions_total": 0.0,
+            "small_freq_count": 0,
+            "small_freq_total": 0.0,
+            "top_categories": [],
+        }
+
+    rows = conn.execute(
+        "SELECT t.date, t.month, t.txn_type, "
+        "COALESCE(o.cat1, t.cat1) AS eff_cat1, "
+        "COALESCE(o.cat2, t.cat2) AS eff_cat2, "
+        "t.amount, t.merchant, t.note, "
+        "t.counts_in_spend, t.counts_in_income "
+        "FROM fin_transactions t "
+        "LEFT JOIN fin_txn_overrides o ON o.txn_hash = t.txn_hash "
+        "WHERE t.month LIKE ? "
+        "ORDER BY t.date ASC",
+        (f"{y_prefix}%",),
+    ).fetchall()
+
+    month_inc: dict[str, float] = defaultdict(float)
+    month_exp: dict[str, float] = defaultdict(float)
+    cat_totals: dict[str, float] = defaultdict(float)
+    sub_groups: dict[str, dict[str, Any]] = {}
+    small_freq_count = 0
+    small_freq_total = 0.0
+    income_total = 0.0
+    expense_total = 0.0
+
+    for r in rows:
+        d_str = str(r[0] or "")
+        m_str = str(r[1] or "")
+        txn_type = str(r[2] or "")
+        c1 = str(r[3] or "未分类")
+        c2 = str(r[4] or "")
+        amt = float(r[5] or 0.0)
+        merchant = str(r[6] or "")
+        note = str(r[7] or "")
+        in_spend = bool(r[8])
+        in_income = bool(r[9])
+
+        if in_income:
+            income_total += amt
+            month_inc[m_str] += amt
+        if in_spend:
+            expense_total += amt
+            month_exp[m_str] += amt
+            cat_label = f"{c1}>{c2}" if c2 else c1
+            cat_totals[cat_label] += amt
+
+        if txn_type == "expense" and amt > 0:
+            if amt < 20:
+                small_freq_count += 1
+                small_freq_total += amt
+            haystack = f"{c2} {merchant} {note}"
+            if _SUB_KEYWORDS_RE.search(haystack):
+                name = _normalize_sub_name(merchant, note, c2)
+                g = sub_groups.setdefault(name, {
+                    "name": name,
+                    "cat": f"{c1}>{c2}" if c2 else c1,
+                    "count": 0,
+                    "total": 0.0,
+                    "last_date": d_str,
+                    "avg_amount": 0.0,
+                })
+                g["count"] += 1
+                g["total"] += amt
+                if d_str >= g["last_date"]:
+                    g["last_date"] = d_str
+
+    income_total = round(income_total, 2)
+    expense_total = round(expense_total, 2)
+    net_saving = round(income_total - expense_total, 2)
+    saving_rate = round(net_saving / income_total * 100, 1) if income_total > 0 else None
+
+    months: list[dict[str, Any]] = []
+    for mo in range(1, 13):
+        key = f"{y:04d}-{mo:02d}"
+        inc = round(month_inc.get(key, 0.0), 2)
+        exp = round(month_exp.get(key, 0.0), 2)
+        net = round(inc - exp, 2)
+        sr = round(net / inc * 100, 1) if inc > 0 else None
+        months.append({
+            "month": key,
+            "income": inc,
+            "expense": exp,
+            "net_saving": net,
+            "saving_rate": sr,
+        })
+
+    subscriptions: list[dict[str, Any]] = []
+    for g in sub_groups.values():
+        total = round(g["total"], 2)
+        cnt = int(g["count"])
+        subscriptions.append({
+            **g,
+            "total": total,
+            "avg_amount": round(total / cnt, 2) if cnt > 0 else 0.0,
+        })
+    subscriptions.sort(key=lambda x: (-x["total"], -x["count"]))
+    subs_total = round(sum(s["total"] for s in subscriptions), 2)
+
+    top_categories = [
+        {
+            "category": k,
+            "amount": round(v, 2),
+            "pct": round(v / expense_total * 100, 1) if expense_total > 0 else 0.0,
+        }
+        for k, v in sorted(cat_totals.items(), key=lambda x: x[1], reverse=True)[:10]
+    ]
+
+    return {
+        "year": y,
+        "available": bool(rows),
+        "txn_count": len(rows),
+        "income_total": income_total,
+        "expense_total": expense_total,
+        "net_saving": net_saving,
+        "saving_rate": saving_rate,
+        "months": months,
+        "subscriptions": subscriptions[:30],
+        "subscriptions_total": subs_total,
+        "small_freq_count": small_freq_count,
+        "small_freq_total": round(small_freq_total, 2),
+        "top_categories": top_categories,
+    }
+
+
+def compute_networth_series(
+    conn: sqlite3.Connection,
+    *,
+    months: int = 12,
+    target_months: int = 6,
+) -> dict[str, Any]:
+    """F4：净资产 & 应急金月度曲线（按 ``fin_balance_snapshots.month`` 升序）。"""
+    tm = max(1, int(target_months))
+    if not _table_exists(conn, "fin_balance_snapshots"):
+        return {
+            "available": False,
+            "target_months": tm,
+            "items": [],
+            "latest": None,
+        }
+
+    m_rows = conn.execute(
+        "SELECT DISTINCT month FROM fin_balance_snapshots ORDER BY month DESC LIMIT ?",
+        (max(1, int(months)),),
+    ).fetchall()
+    sel_months = sorted(str(r[0]) for r in m_rows if r[0])
+    if not sel_months:
+        return {
+            "available": False,
+            "target_months": tm,
+            "items": [],
+            "latest": None,
+        }
+
+    items: list[dict[str, Any]] = []
+    prev_nw: float | None = None
+
+    for sm in sel_months:
+        snaps = list_balance_snapshots(conn, month=sm)
+        total_spends, rigid_spends = _recent_6m_spends(conn, sm)
+        nw = compute_net_worth_dict(snaps, sm, total_spends, rigid_spends=rigid_spends)
+        if not nw:
+            continue
+        cur_nw = float(nw["net_worth"])
+        mom_delta = round(cur_nw - prev_nw, 2) if prev_nw is not None else None
+        prev_nw = cur_nw
+
+        avg_total = nw.get("avg_6m_spend")
+        avg_rigid = nw.get("avg_6m_rigid_spend")
+        liquid = float(nw["liquid_asset"])
+        target_amt_total = round(float(avg_total) * tm, 2) if avg_total else None
+        target_amt_rigid = round(float(avg_rigid) * tm, 2) if avg_rigid else None
+        target_amt = target_amt_total if target_amt_total is not None else target_amt_rigid
+        emergency_gap = round(target_amt - liquid, 2) if target_amt is not None else None
+
+        items.append({
+            "month": sm,
+            "total_asset": nw["total_asset"],
+            "total_debt": nw["total_debt"],
+            "net_worth": cur_nw,
+            "mom_delta": mom_delta,
+            "liquid_asset": liquid,
+            "avg_6m_spend": avg_total,
+            "avg_6m_rigid_spend": avg_rigid,
+            "emergency_months": nw["emergency_months_total"],
+            "emergency_months_total": nw["emergency_months_total"],
+            "emergency_months_rigid": nw["emergency_months_rigid"],
+            "emergency_target_months": tm,
+            "emergency_target_amount": target_amt,
+            "emergency_gap": emergency_gap,
+        })
+
+    return {
+        "available": bool(items),
+        "target_months": tm,
+        "items": items,
+        "latest": items[-1] if items else None,
+    }
+
+
+def compute_diet_cost_health(
+    conn: sqlite3.Connection,
+    *,
+    months: int = 3,
+    protein_target: float | None = None,
+) -> dict[str, Any]:
+    """F3：饮食花费 vs 饮食健康交叉（正餐/饮品占比、高/低花费日蛋白对比、元/g 蛋白）。"""
+    if not (_table_exists(conn, "fin_transactions") and _table_exists(conn, "daily_reviews")):
+        return {"available": False, "months": int(months), "note": "缺少财务流水或复盘表"}
+
+    latest_m = latest_transaction_month(conn)
+    if not latest_m:
+        return {"available": False, "months": int(months), "note": "暂无财务流水"}
+
+    win_months: list[str] = [latest_m]
+    cur = latest_m
+    for _ in range(max(1, int(months)) - 1):
+        cur = prev_month(cur)
+        win_months.append(cur)
+    ph = ",".join("?" * len(win_months))
+
+    rows = conn.execute(
+        "SELECT t.date, COALESCE(o.cat1, t.cat1), COALESCE(o.cat2, t.cat2), "
+        "t.amount, t.note, d.diet_kcal, d.protein_g "
+        "FROM fin_transactions t "
+        "LEFT JOIN fin_txn_overrides o ON o.txn_hash = t.txn_hash "
+        "INNER JOIN daily_reviews d ON d.date = t.date "
+        f"WHERE t.counts_in_spend=1 AND t.month IN ({ph}) "
+        "AND (COALESCE(o.cat1, t.cat1)='食品酒水' "
+        "     OR COALESCE(o.cat2, t.cat2) LIKE '%餐%' "
+        "     OR COALESCE(o.cat2, t.cat2) LIKE '%饮%' "
+        "     OR COALESCE(o.cat2, t.cat2) LIKE '%咖啡%' "
+        "     OR COALESCE(o.cat2, t.cat2) LIKE '%零食%' "
+        "     OR COALESCE(o.cat2, t.cat2) LIKE '%水果%')",
+        tuple(win_months),
+    ).fetchall()
+
+    if not rows:
+        return {
+            "available": False,
+            "months": int(months),
+            "window": [min(win_months), max(win_months)],
+            "note": "近窗内无可与 daily_reviews 匹配的餐饮流水",
+        }
+
+    meal_total = 0.0
+    drink_snack_total = 0.0
+    other_food_total = 0.0
+    spend_by_date: dict[str, float] = defaultdict(float)
+    diet_by_date: dict[str, tuple[float | None, float | None]] = {}
+
+    for r in rows:
+        d_str = str(r[0])
+        c2 = str(r[2] or "")
+        amt = float(r[3] or 0.0)
+        note = str(r[4] or "")
+        kcal = float(r[5]) if r[5] is not None else None
+        protein = float(r[6]) if r[6] is not None else None
+
+        spend_by_date[d_str] += amt
+        diet_by_date[d_str] = (kcal, protein)
+
+        if any(kw in c2 or kw in note for kw in _DIET_DRINK_SNACK_KW):
+            drink_snack_total += amt
+        elif c2 in _DIET_MEAL_CAT2 or "餐" in c2:
+            meal_total += amt
+        else:
+            other_food_total += amt
+
+    total_food = meal_total + drink_snack_total + other_food_total
+    meal_pct = round(meal_total / total_food * 100, 1) if total_food > 0 else 0.0
+    drink_snack_pct = round(drink_snack_total / total_food * 100, 1) if total_food > 0 else 0.0
+
+    # 蛋白性价比（元/g）
+    protein_cost_pairs = [
+        (spend_by_date[d], diet_by_date[d][1])
+        for d in spend_by_date
+        if diet_by_date[d][1] is not None and float(diet_by_date[d][1] or 0) > 0
+    ]
+    total_prot_spend = sum(s for s, _ in protein_cost_pairs)
+    total_prot_g = sum(float(p) for _, p in protein_cost_pairs if p is not None)
+    cost_per_protein_g = round(total_prot_spend / total_prot_g, 3) if total_prot_g > 0 else None
+
+    # 高/低饮食花费日对比（Top 25% vs Bottom 25%）
+    sorted_days = sorted(spend_by_date.items(), key=lambda x: x[1])
+    k = max(1, len(sorted_days) // 4)
+    low_days = sorted_days[:k]
+    high_days = sorted_days[-k:]
+
+    def _group_stats(group: list[tuple[str, float]]) -> dict[str, Any]:
+        spends = [s for _, s in group]
+        kcals = [float(diet_by_date[d][0]) for d, _ in group if diet_by_date[d][0] is not None]
+        prots = [float(diet_by_date[d][1]) for d, _ in group if diet_by_date[d][1] is not None]
+        hit_rate = None
+        if protein_target and prots:
+            hits = sum(1 for p in prots if p >= protein_target)
+            hit_rate = round(hits / len(prots) * 100, 1)
+        return {
+            "days": len(group),
+            "avg_spend": round(statistics.fmean(spends), 2) if spends else None,
+            "avg_kcal": round(statistics.fmean(kcals), 0) if kcals else None,
+            "avg_protein_g": round(statistics.fmean(prots), 1) if prots else None,
+            "protein_hit_rate_pct": hit_rate,
+        }
+
+    return {
+        "available": True,
+        "months": int(months),
+        "window": [min(win_months), max(win_months)],
+        "matched_days": len(spend_by_date),
+        "total_food_spend": round(total_food, 2),
+        "meal_total": round(meal_total, 2),
+        "meal_pct": meal_pct,
+        "drink_snack_total": round(drink_snack_total, 2),
+        "drink_snack_pct": drink_snack_pct,
+        "other_food_total": round(other_food_total, 2),
+        "cost_per_protein_g": cost_per_protein_g,
+        "protein_target_g": protein_target,
+        "high_spend_days": _group_stats(high_days),
+        "low_spend_days": _group_stats(low_days),
+    }

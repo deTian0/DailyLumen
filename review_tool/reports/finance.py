@@ -2,11 +2,14 @@
 
 用法：
     python -m review_tool finance import <xlsx_path> [--yes] [--force]
-    python -m review_tool finance monthly [YYYY-MM] [--json] [--out <md_path>]
+    python -m review_tool finance monthly [YYYY-MM] [--coach-prompt] [--json] [--out <md_path>]
     python -m review_tool finance snapshot --month YYYY-MM --account <name> --kind asset|debt --balance <num> [--currency CNY] [--cny <num>]
     python -m review_tool finance snapshot --list [--month YYYY-MM]
     python -m review_tool finance budget --cat <cat1|_TOTAL_> --amount <num> [--month default|YYYY-MM]
     python -m review_tool finance budget --list [--month YYYY-MM]
+    python -m review_tool finance year [YYYY] [--json] [--out FILE]
+    python -m review_tool finance networth [--months 12] [--target-months 6] [--json]
+    python -m review_tool finance diet [--months 3] [--json]
 """
 from __future__ import annotations
 
@@ -15,15 +18,19 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..config import DB_PATH
+from ..config import DB_PATH, PROFILE
 from ..integrations.importers.suishouji_xlsx import compute_file_hash, parse_suishouji_xlsx
 from ..storage.db import open_db
 from ..storage.finance_repo import (
     apply_suishouji_rows,
+    compute_annual_summary,
     compute_cross_insights,
+    compute_diet_cost_health,
     compute_monthly_summary,
+    compute_networth_series,
     get_effective_budgets,
     latest_transaction_month,
+    list_available_years,
     list_balance_snapshots,
     preview_suishouji_rows,
     upsert_balance_snapshot,
@@ -198,9 +205,82 @@ def _cmd_import(argv: list[str]) -> int:
         return 0
 
 
+def build_monthly_coach_context(conn, month: str) -> str:
+    """Phase C：合成月度「AI 财务 × 成长教练包」（脱敏 ~1,200 字，不含密钥与完整流水明细）。"""
+    from .persona import collect_persona
+
+    m = month.strip()
+    summary = compute_monthly_summary(conn, m)
+    cross = compute_cross_insights(conn, m)
+    persona = collect_persona(conn, days=90)
+    pt = PROFILE.get("macro_targets", {}).get("protein_g")
+    diet = compute_diet_cost_health(conn, months=3, protein_target=pt)
+
+    exp_lines: list[str] = []
+    try:
+        from ..storage import experiments_repo as er
+
+        active = er.list_active(conn)
+        for ex in active[:5]:
+            exp_lines.append(f"- [进行中] {ex.get('title') or ex.get('name') or ex.get('key')}：{ex.get('goal') or ex.get('note') or ''}")
+    except Exception:
+        exp_lines = []
+    if not exp_lines:
+        exp_lines.append("- （当前无进行中的微实验记录）")
+
+    lines = [
+        f"# {m} 月度 AI 财务 × 成长教练包（已脱敏）",
+        "",
+        "## 一、个人长期画像（1 页纸使用说明书摘要）",
+        persona["markdown"].strip(),
+        "",
+        f"## 二、{m} 财务与健康核心摘要",
+        f"- 总收入：{_fmt_cny(summary['income_total'])} · 总支出：{_fmt_cny(summary['expense_total'])} · "
+        f"净结余：{_fmt_cny(summary['net_saving'])}（储蓄率 {summary['saving_rate'] if summary['saving_rate'] is not None else '—'}%）",
+    ]
+    if summary.get("total_budget") is not None:
+        lines.append(f"- 总预算：{_fmt_cny(summary['total_budget'])}（已用 {summary.get('budget_total_used_pct')}%）")
+    if summary.get("drift_alerts"):
+        lines.append(
+            "- 漂移预警：" + "、".join(
+                f"{a['cat1']}({a['ratio']}×, {_fmt_cny(a['amount'])})"
+                for a in summary["drift_alerts"]
+            )
+        )
+    nw = summary.get("net_worth")
+    if nw:
+        em_t = nw.get("emergency_months_total")
+        em_r = nw.get("emergency_months_rigid")
+        lines.append(
+            f"- 净资产：{_fmt_cny(nw['net_worth'])} · 应急金覆盖："
+            f"总支出 {em_t if em_t is not None else '—'} 月 / 刚性 {em_r if em_r is not None else '—'} 月"
+        )
+    if diet.get("available"):
+        lines.append(
+            f"- 饮食性价比：正餐 {diet['meal_pct']}% / 饮品零食 {diet['drink_snack_pct']}% · "
+            f"每克蛋白约 ¥{diet['cost_per_protein_g']:.3f}"
+        )
+    ln = cross.get("late_night") or {}
+    lines.append(f"- 深夜消费（23:00–05:00）：{ln.get('count', 0)} 笔 / {_fmt_cny(ln.get('total', 0))}")
+
+    lines.extend([
+        "",
+        "## 三、当前微实验进度",
+        *exp_lines,
+        "",
+        "## 四、给 AI 教练的指令",
+        "请基于以上数据（勿编造未提供的数字），只输出：",
+        "1. **下月最多 2 个消费/储蓄微实验**（带可量化验收线，例如「饮品咖啡月支出 ≤ ¥150」）；",
+        "2. **下月 1 个健康/习惯微实验**（对齐我的状态开关 Top 3）；",
+        "3. 每个微实验给出 1 句「触发场景 → 最小替代动作」。",
+    ])
+    return "\n".join(lines) + "\n"
+
+
 def _cmd_monthly(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="finance monthly")
     p.add_argument("month", nargs="?", default=None, help="YYYY-MM，默认取最新有数据月份")
+    p.add_argument("--coach-prompt", action="store_true", help="输出月度 AI 教练包")
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", default=None)
     p.add_argument("--db", default=None)
@@ -212,6 +292,16 @@ def _cmd_monthly(argv: list[str]) -> int:
         if not month:
             print("财务库暂无流水记录，请先运行 `python -m review_tool finance import <xlsx_path> --yes`。")
             return 1
+        if args.coach_prompt:
+            coach_md = build_monthly_coach_context(conn, month)
+            if args.out:
+                out_path = Path(args.out)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(coach_md, encoding="utf-8")
+                print(f"[已写入] {out_path}")
+            else:
+                print(coach_md)
+            return 0
         summary = compute_monthly_summary(conn, month)
         cross = compute_cross_insights(conn, month)
 
@@ -311,6 +401,158 @@ def _cmd_budget(argv: list[str]) -> int:
         return 0
 
 
+def render_annual_markdown(data: dict[str, Any]) -> str:
+    """将年度财务总览与订阅断舍离渲染为 Markdown。"""
+    y = data["year"]
+    if not data.get("available"):
+        return f"# {y} 年度财务账单\n\n（该年度暂无财务流水记录。）\n"
+    sr = f"{data['saving_rate']:.1f}%" if data.get("saving_rate") is not None else "—"
+    lines = [
+        f"# {y} 年度财务账单与订阅断舍离",
+        "",
+        "## 1. 全年总览",
+        "",
+        f"- **总收入**：{_fmt_cny(data['income_total'])}",
+        f"- **总支出**：{_fmt_cny(data['expense_total'])}",
+        f"- **净结余**：{_fmt_cny(data['net_saving'])}（储蓄率 {sr}）",
+        f"- **订阅/会员累计**：{_fmt_cny(data['subscriptions_total'])}（{len(data['subscriptions'])} 项）",
+        f"- **小额高频（<¥20）**：{data['small_freq_count']} 笔 / {_fmt_cny(data['small_freq_total'])}",
+        "",
+        "## 2. 12 个月收支趋势",
+        "",
+        "| 月份 | 收入 | 支出 | 净结余 | 储蓄率 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for m in data["months"]:
+        msr = f"{m['saving_rate']:.1f}%" if m.get("saving_rate") is not None else "—"
+        lines.append(
+            f"| {m['month']} | {_fmt_cny(m['income'])} | {_fmt_cny(m['expense'])} "
+            f"| {_fmt_cny(m['net_saving'])} | {msr} |"
+        )
+    if data["subscriptions"]:
+        lines.extend([
+            "",
+            "## 3. 订阅 / 会员排行（断舍离清单）",
+            "",
+            "| 订阅项 | 分类 | 扣款次数 | 年总花费 | 均价 | 最近扣款 |",
+            "|---|---|---:|---:|---:|---|",
+        ])
+        for s in data["subscriptions"]:
+            lines.append(
+                f"| {s['name']} | {s['cat']} | {s['count']} | {_fmt_cny(s['total'])} "
+                f"| {_fmt_cny(s['avg_amount'])} | {s['last_date']} |"
+            )
+    if data["top_categories"]:
+        lines.extend([
+            "",
+            "## 4. Top 10 消费分类",
+            "",
+            "| 分类 | 金额 | 占比 |",
+            "|---|---:|---:|",
+        ])
+        for c in data["top_categories"]:
+            lines.append(f"| {c['category']} | {_fmt_cny(c['amount'])} | {c['pct']:.1f}% |")
+    return "\n".join(lines) + "\n"
+
+
+def _cmd_year(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="finance year")
+    p.add_argument("year", nargs="?", type=int, default=None)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", default=None)
+    p.add_argument("--db", default=None)
+    args = p.parse_args(argv)
+
+    target_db = args.db or DB_PATH
+    with open_db(target_db, init=True) as conn:
+        y = args.year
+        if y is None:
+            years = list_available_years(conn)
+            y = years[0] if years else 2026
+        data = compute_annual_summary(conn, y)
+
+    text = json.dumps(data, ensure_ascii=False, indent=2) if args.json else render_annual_markdown(data)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        print(f"[已写入] {out_path}")
+    else:
+        print(text)
+    return 0
+
+
+def _cmd_networth(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="finance networth")
+    p.add_argument("--months", type=int, default=12)
+    p.add_argument("--target-months", type=int, default=6)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--db", default=None)
+    args = p.parse_args(argv)
+
+    target_db = args.db or DB_PATH
+    with open_db(target_db, init=True) as conn:
+        data = compute_networth_series(conn, months=args.months, target_months=args.target_months)
+
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    if not data.get("available"):
+        print("暂无余额快照数据。")
+        return 0
+    print(f"净资产与应急金曲线（目标 {data['target_months']} 个月刚性支出）：")
+    for it in data["items"]:
+        em = f"{it['emergency_months']:.1f} 月" if it["emergency_months"] is not None else "—"
+        gap = _fmt_cny(it["emergency_gap"]) if it["emergency_gap"] is not None else "—"
+        delta = f"{it['mom_delta']:+,.2f}" if it["mom_delta"] is not None else "—"
+        print(
+            f"  {it['month']} | 净资产 {_fmt_cny(it['net_worth'])} (环比 {delta}) | "
+            f"流动 {_fmt_cny(it['liquid_asset'])} | 应急 {em} | 缺口 {gap}"
+        )
+    return 0
+
+
+def _cmd_diet(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="finance diet")
+    p.add_argument("--months", type=int, default=3)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--db", default=None)
+    args = p.parse_args(argv)
+
+    pt = PROFILE.get("macro_targets", {}).get("protein_g")
+    target_db = args.db or DB_PATH
+    with open_db(target_db, init=True) as conn:
+        data = compute_diet_cost_health(conn, months=args.months, protein_target=pt)
+
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    if not data.get("available"):
+        print(data.get("note") or "暂无可匹配的饮食花费与健康数据。")
+        return 0
+    hs = data["high_spend_days"]
+    ls = data["low_spend_days"]
+    cpp = f"¥{data['cost_per_protein_g']:.3f}/g" if data["cost_per_protein_g"] is not None else "—"
+    print(f"饮食花费 vs 饮食健康（近 {data['months']} 月，匹配 {data['matched_days']} 天）")
+    print(
+        f"  总餐饮 {_fmt_cny(data['total_food_spend'])} | "
+        f"正餐 {_fmt_cny(data['meal_total'])} ({data['meal_pct']}%) | "
+        f"饮品/零食 {_fmt_cny(data['drink_snack_total'])} ({data['drink_snack_pct']}%)"
+    )
+    print(f"  每克蛋白花费: {cpp}")
+    print(
+        f"  高花费日({hs['days']}天): 均消费 {_fmt_cny(hs['avg_spend'])} / "
+        f"热量 {hs['avg_kcal'] or '—'} kcal / 蛋白 {hs['avg_protein_g'] or '—'}g / "
+        f"达标率 {hs['protein_hit_rate_pct'] if hs['protein_hit_rate_pct'] is not None else '—'}%"
+    )
+    print(
+        f"  低花费日({ls['days']}天): 均消费 {_fmt_cny(ls['avg_spend'])} / "
+        f"热量 {ls['avg_kcal'] or '—'} kcal / 蛋白 {ls['avg_protein_g'] or '—'}g / "
+        f"达标率 {ls['protein_hit_rate_pct'] if ls['protein_hit_rate_pct'] is not None else '—'}%"
+    )
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print((__doc__ or "").strip())
@@ -324,5 +566,11 @@ def main(argv: list[str]) -> int:
         return _cmd_snapshot(rest)
     if sub == "budget":
         return _cmd_budget(rest)
-    print(f"未知 finance 子命令: {sub}（支持: import / monthly / snapshot / budget）")
+    if sub == "year":
+        return _cmd_year(rest)
+    if sub == "networth":
+        return _cmd_networth(rest)
+    if sub == "diet":
+        return _cmd_diet(rest)
+    print(f"未知 finance 子命令: {sub}（支持: import / monthly / snapshot / budget / year / networth / diet）")
     return 2

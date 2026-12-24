@@ -21,21 +21,27 @@ from typing import Any, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from ..config import DB_PATH
+from ..config import DB_PATH, PROFILE
 from ..core.finance import compute_net_worth_dict
 from ..integrations.importers.suishouji_xlsx import compute_file_hash, parse_suishouji_xlsx
 from ..reports.finance import render_monthly_markdown
 from ..storage.db import open_db
 from ..storage.finance_repo import (
+    _recent_6m_spends,
     apply_suishouji_rows,
+    compute_annual_summary,
     compute_cross_insights,
+    compute_diet_cost_health,
     compute_monthly_summary,
     compute_monthly_trend,
+    compute_networth_series,
     get_effective_budgets,
     latest_transaction_month,
     list_available_months,
+    list_available_years,
     list_balance_snapshots,
     list_finance_imports,
+    list_raw_budgets,
     preview_suishouji_rows,
     query_transactions,
     upsert_balance_snapshot,
@@ -69,22 +75,13 @@ def _decode_base64_payload(data: str) -> bytes:
         raise QueryError(400, "invalid_xlsx", "文件 base64 解码失败") from exc
 
 
-def _budget_map_for_month(conn: Any, month: str) -> dict[str, float]:
-    rows = conn.execute(
-        "SELECT cat1, amount FROM fin_budgets WHERE month=?",
-        (month,),
-    ).fetchall()
-    return {str(r[0]): round(float(r[1]), 2) for r in rows}
-
-
 def _net_worth_for_snapshots(conn: Any, month: str | None) -> dict[str, Any] | None:
     snaps = list_balance_snapshots(conn, month=month)
     if not snaps:
         return None
     snap_month = str(snaps[0]["month"])
-    trend = compute_monthly_trend(conn, months=6, end_month=snap_month)
-    spends = [float(item["expense"]) for item in trend]
-    return compute_net_worth_dict(snaps, snap_month, spends)
+    total_spends, rigid_spends = _recent_6m_spends(conn, snap_month)
+    return compute_net_worth_dict(snaps, snap_month, total_spends, rigid_spends=rigid_spends)
 
 
 class FinanceImportPreviewIn(BaseModel):
@@ -164,6 +161,17 @@ def build_router(
             "markdown": render_monthly_markdown(summary, cross),
         }
 
+    @router.get("/coach-prompt")
+    def get_coach_prompt(month: str | None = None) -> dict[str, Any]:
+        from ..reports.finance import build_monthly_coach_context
+
+        with readonly(target_db) as conn:
+            target = month.strip() if month else latest_transaction_month(conn)
+            if not target:
+                return {"month": None, "markdown": ""}
+            md = build_monthly_coach_context(conn, target)
+        return {"month": target, "markdown": md}
+
     @router.get("/trend")
     def get_trend(
         months: int = Query(12, ge=1, le=36),
@@ -172,6 +180,29 @@ def build_router(
         with readonly(target_db) as conn:
             items = compute_monthly_trend(conn, months=months, end_month=end_month)
         return {"items": items}
+
+    @router.get("/year")
+    def get_year(year: int | None = Query(default=None, ge=2000, le=2100)) -> dict[str, Any]:
+        with readonly(target_db) as conn:
+            years = list_available_years(conn)
+            target_year = year if year is not None else (years[0] if years else 2026)
+            data = compute_annual_summary(conn, target_year)
+            data["available_years"] = years
+        return data
+
+    @router.get("/networth")
+    def get_networth(
+        months: int = Query(12, ge=1, le=60),
+        target_months: int = Query(6, ge=1, le=36),
+    ) -> dict[str, Any]:
+        with readonly(target_db) as conn:
+            return compute_networth_series(conn, months=months, target_months=target_months)
+
+    @router.get("/diet")
+    def get_diet(months: int = Query(3, ge=1, le=24)) -> dict[str, Any]:
+        protein_target = PROFILE.get("macro_targets", {}).get("protein_g")
+        with readonly(target_db) as conn:
+            return compute_diet_cost_health(conn, months=months, protein_target=protein_target)
 
     @router.get("/transactions")
     def get_transactions(
@@ -206,8 +237,8 @@ def build_router(
         with readonly(target_db) as conn:
             target = month.strip() if month else (latest_transaction_month(conn) or "default")
             effective = get_effective_budgets(conn, target)
-            default_budgets = _budget_map_for_month(conn, "default")
-            month_budgets = _budget_map_for_month(conn, target) if target != "default" else {}
+            default_budgets = list_raw_budgets(conn, "default")
+            month_budgets = list_raw_budgets(conn, target) if target != "default" else {}
         return {
             "month": target,
             "effective": effective,
