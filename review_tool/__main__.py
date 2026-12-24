@@ -132,7 +132,7 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         "month [YYYYMM] [--json] [--write] [--force] [--check] [--deep] [--polish]"),
     "finance": (
         _lazy(".reports.finance"),
-        "finance import|monthly|snapshot|budget …"),
+        "finance import|monthly|snapshot|budget|year|networth|diet …"),
     "ai-context": (_lazy(".reports.ai_review"), "ai-context [YYYY-MM-DD]"),
     "llm-review": (
         _lazy(".reports.llm_review"),
@@ -229,12 +229,18 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         "chart [--type body|training|nutrition|all] [--out DIR] [--stdout]"),
     "correlate": (
         _lazy(".reports.correlate"), "correlate [--json] [--min-samples N] [--month YYYYMM]"),
+    "levers": (
+        _lazy(".reports.levers"),
+        "levers [--target energy|work|system] [--days 180] [--json]"),
     "search": (
         _lazy(".reports.search"),
         "search [--rebuild | <关键词>] [--from D] [--to D] [--json]"),
     "themes": (
         _lazy(".reports.themes"),
-        "themes [--days N] [--end YYYY-MM-DD] [--json] [--polish]"),
+        "themes [--patterns] [--days N] [--end YYYY-MM-DD] [--json] [--polish]"),
+    "weread-notes": (
+        _lazy(".pipeline.weread_notes"),
+        "weread-notes --export [--out DIR] [--delay 0.15] [--json]"),
     "serve": (
         _serve, "serve [--host H] [--port P] [--dist DIR] [--enable-write]"),
     "backup": (
@@ -254,7 +260,10 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
         "remind [--date YYYY-MM-DD] [--force] [--dry-run] [--db PATH]"),
     "review-year": (
         _lazy(".reports.period_review", "main_year"),
-        "review-year <YYYY> [--out PATH] [--stdout]"),
+        "review-year <YYYY> [--whitepaper] [--write] [--out PATH] [--stdout]"),
+    "persona": (
+        _lazy(".reports.persona"),
+        "persona [--days 90] [--write] [--out PATH] [--json]"),
     "review-quarter": (
         _lazy(".reports.period_review", "main_quarter"),
         "review-quarter <YYYYQN> [--out PATH] [--stdout]"),
@@ -298,9 +307,9 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "import", "promise-draft", "three-things-draft", "improve-draft", "mirror",
     )),
     ("复盘与分析", (
-        "week", "week-done", "month", "finance", "review-quarter", "review-year",
+        "week", "week-done", "month", "finance", "review-quarter", "review-year", "persona",
         "ai-context", "body", "coach", "habits", "nutrition", "promises",
-        "tutor", "fuse", "stats", "chart", "correlate", "search", "themes",
+        "tutor", "fuse", "stats", "chart", "correlate", "levers", "search", "themes", "weread-notes",
     )),
     ("维护与服务", (
         "serve", "backup", "restore", "migrate", "sync-docs", "recompute-scores",

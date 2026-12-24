@@ -91,6 +91,16 @@ def build_router(*, db_path: str | None = None, paths_dir: str | None = None) ->
         with readonly(db_path) as conn:
             return lq.promises(conn, start, end)
 
+    @router.get("/life/themes/patterns")
+    def get_theme_patterns(
+        days: int = Query(default=90, ge=7, le=365),
+        end: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        from ..reports.themes import collect_patterns
+
+        with readonly(db_path) as conn:
+            return collect_patterns(conn, days=days, end=end)
+
     @router.get("/promises/alerts")
     def get_promise_alerts(threshold: int | None = Query(default=None)) -> dict[str, Any]:
         from ..config import PROMISE_MISS_STREAK_DAYS

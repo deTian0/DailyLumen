@@ -125,6 +125,56 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
             data = q.month_report(conn, month)
         return _md_download(data["markdown"], data["filename"])
 
+    # ---------------- 个人说明书 & 年度白皮书 ----------------
+    @router.get("/reports/persona")
+    def get_persona(days: int = Query(default=90, ge=7, le=365)) -> dict[str, Any]:
+        from ..reports.persona import collect_persona
+
+        with q.readonly(db_path) as conn:
+            return collect_persona(conn, days=days)
+
+    @router.get("/reports/year/whitepaper")
+    def get_year_whitepaper(year: int = Query(default=2026, ge=2000, le=2100)) -> dict[str, Any]:
+        from ..reports.period_review import collect_whitepaper, render_whitepaper_markdown
+
+        with q.readonly(db_path) as conn:
+            wp = collect_whitepaper(conn, year)
+        if wp is None:
+            return {
+                "year": year,
+                "available": False,
+                "filename": f"{year}-年度白皮书.md",
+                "markdown": f"# {year} 年度个人白皮书\n\n（{year} 年暂无复盘数据。）\n",
+                "data": None,
+            }
+        md = render_whitepaper_markdown(wp)
+        return {
+            "year": year,
+            "available": True,
+            "filename": f"{year}-年度白皮书.md",
+            "markdown": md,
+            "data": {
+                "days": wp["period"]["summary"]["days"],
+                "longest_streak": wp["period"]["longest_streak"],
+                "system_avg": wp["period"]["summary"]["system_avg"],
+                "training_sessions": wp["training_sessions"],
+                "learn_minutes": wp["learn_minutes"],
+            },
+        }
+
+    @router.get("/reports/year/whitepaper.md", response_class=PlainTextResponse)
+    def get_year_whitepaper_md(year: int = Query(default=2026, ge=2000, le=2100)) -> PlainTextResponse:
+        from ..reports.period_review import collect_whitepaper, render_whitepaper_markdown
+
+        with q.readonly(db_path) as conn:
+            wp = collect_whitepaper(conn, year)
+        md = (
+            render_whitepaper_markdown(wp)
+            if wp is not None
+            else f"# {year} 年度个人白皮书\n\n（{year} 年暂无复盘数据。）\n"
+        )
+        return _md_download(md, f"{year}-年度白皮书.md")
+
     # ---------------- 日上下文 ----------------
     @router.get("/reports/ai-context", response_model=AiContextOut)
     def get_ai_context(date: str | None = Query(default=None)) -> dict[str, Any]:
@@ -152,16 +202,43 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
         with q.readonly(db_path) as conn:
             return q.phone_structure(conn, days=days)
 
+    @router.get("/analytics/levers", response_model=dict[str, Any])
+    def get_levers(
+        target: str = Query(default="energy", pattern=r"^(energy|work|system)$"),
+        days: int = Query(default=180, ge=7, le=730),
+    ) -> dict[str, Any]:
+        from ..reports.levers import collect_levers
+
+        with q.readonly(db_path) as conn:
+            return collect_levers(conn, target=target, days=days)
+
     @router.get("/search")
     def get_search(
         q_text: str = Query(alias="q", default=""),
         date_from: str | None = Query(default=None, alias="from"),
         date_to: str | None = Query(default=None, alias="to"),
+        source: str | None = Query(default=None),
         limit: int = Query(default=50, ge=1, le=200),
     ) -> dict[str, Any]:
         from ..reports.search import run_search
 
-        return run_search(q_text, date_from=date_from, date_to=date_to, limit=limit)
+        return run_search(
+            q_text,
+            date_from=date_from,
+            date_to=date_to,
+            source_type=source,
+            limit=limit,
+        )
+
+    @router.get("/weread/daily-highlight")
+    def get_weread_daily_highlight(
+        date: str | None = Query(default=None),
+        seed: int = Query(default=0, ge=0, le=100000),
+    ) -> dict[str, Any]:
+        from ..reports.search import pick_daily_weread_highlight
+
+        item = pick_daily_weread_highlight(date_str=date, seed=seed)
+        return {"highlight": item}
 
     # ---------------- 图表（首期嵌现有 SVG）----------------
     # W16：JSON 路由必须排在 SVG 路由之前——`{kind}` 默认匹配 `[^/]+`（含点），
