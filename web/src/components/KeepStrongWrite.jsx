@@ -89,7 +89,7 @@ export function KeepStrongWrite({ health, toast }) {
         </div>
         <div className="inline-form">
           <label>actionId<input value={aid} onChange={(e) => setAid(e.target.value)} placeholder="act_xxx" /></label>
-          <label>重量(kg)<input value={w} onChange={(e) => setW(e.target.value)} placeholder="留空=沿用历史（⛔ 不用 0）" /></label>
+          <label>重量(kg)<input value={w} onChange={(e) => setW(e.target.value)} placeholder="留空=沿用历史" /></label>
         </div>
         <WriteFlow action="ks-set-weight" body={{ action_id: aid, weight: w === '' ? undefined : w }}
           health={health} toast={toast} title="设下次重量" desc="预览后确认写回练练（不落库、不可撤销）。"

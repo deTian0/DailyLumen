@@ -27,4 +27,14 @@ describe('toProseSource', () => {
   it('[方括号] 段标题 → ##', () => {
     expect(toProseSource('[第三方集成]\n  OK')).toContain('## 第三方集成')
   })
+
+  it('缩进行自带列表前缀时不产生双圆点', () => {
+    const src = toProseSource('  - 第一条\n  · 第二条\n  • 第三条')
+    expect(src).toBe('- 第一条\n- 第二条\n- 第三条')
+  })
+
+  it('整行四个及以上连字符转为 ---', () => {
+    const src = toProseSource('前文\n----\n后文')
+    expect(src).toBe('前文\n---\n后文')
+  })
 })

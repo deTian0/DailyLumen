@@ -79,6 +79,20 @@ describe('buildChartOption nutrition', () => {
     expect(opt.series[1].yAxisIndex).toBe(1)
     expect(opt.grid.right).toBe(56)
   })
+
+  it('右侧体重全空时隐藏右轴并收窄 grid.right', () => {
+    const opt = buildChartOption({
+      kind: 'nutrition',
+      dates: ['2026-11-01', '2026-11-02'],
+      series: [
+        { key: 'diet_kcal', name: '热量', color: '#ea580c', unit: 'kcal', values: [1800, 1900], type: 'line', yAxisIndex: 0 },
+        { key: 'weight_kg', name: '体重', color: '#2563eb', unit: 'kg', values: [null, null], type: 'line', yAxisIndex: 1 },
+      ],
+      target: null,
+    })
+    expect(opt.yAxis[1].show).toBe(false)
+    expect(opt.grid.right).toBe(24)
+  })
 })
 
 describe('buildChartOption body 目标带', () => {
@@ -94,6 +108,8 @@ describe('buildChartOption body 目标带', () => {
     })
     expect(opt.series[0].markArea).toBeDefined()
     expect(opt.series[0].markLine).toBeDefined()
+    expect(opt.series[0].markLine.data[0].label.position).toBe('insideEndBottom')
+    expect(opt.series[0].markLine.data[1].label.position).toBe('insideEndTop')
     expect(opt.series[1].lineStyle.type).toBe('dashed')
   })
 

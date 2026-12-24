@@ -1,7 +1,7 @@
 /* ---------- Stats / cards（B18：大圆角白卡 + 轻边框/阴影；语义色左侧色标） ---------- */
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }

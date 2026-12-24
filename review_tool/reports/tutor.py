@@ -604,7 +604,9 @@ def _paths_section_lines(
     unc = list(unclassified or [])
     if not paths and not unc:
         return []
-    L = ["", "---- 学习路径 ----"]
+    L = [""]
+    if paths:
+        L.append("---- 学习路径 ----")
     for p in paths:
         prog = p.get("progress") or {}
         pace_info = p.get("pace") or {}

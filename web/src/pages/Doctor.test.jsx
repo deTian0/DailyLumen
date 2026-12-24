@@ -102,6 +102,7 @@ describe('CompletenessView', () => {
       />,
     )
     expect(screen.getByText(/近14天客观指标/)).toBeTruthy()
+    expect(document.querySelector('li.task.task-nodot')).toBeTruthy()
     expect(screen.getByText('睡眠')).toBeTruthy()
     expect(screen.getByText(/手填/)).toBeTruthy()
     expect(screen.getByRole('link', { name: /去读图 \/ 导入补录/ })).toBeTruthy()

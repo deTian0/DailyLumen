@@ -117,7 +117,7 @@ def render_week_experiments_md(data: dict[str, Any]) -> list[str]:
     """可追加到周报草稿的 markdown 行。"""
     L = [
         "",
-        "## 十、行为实验（待确认）",
+        "## 九、行为实验（待确认）",
         "",
         f"> {data.get('pending_note', '待确认')}",
         "",

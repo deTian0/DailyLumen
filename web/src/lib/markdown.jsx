@@ -4,7 +4,7 @@
 import { Fragment, memo } from 'react'
 import { barPercent, parseWholeBar, splitAsciiBars } from './asciiBar'
 
-const INLINE = /(`[^`]+`|\*\*[^*]+\*\*)/g
+const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|(?<!\w)_[^_\n]+_(?!\w))/g
 
 function AsciiProgress({ bar }) {
   const pct = barPercent(bar)
@@ -25,15 +25,18 @@ function AsciiProgress({ bar }) {
   )
 }
 
-function inline(text, keyPrefix) {
-  // 先按 code/粗体切，再在纯文本段里替换 ASCII 条
-  return text.split(INLINE).flatMap((part, i) => {
+export function inline(text, keyPrefix) {
+  // 先按 code/粗体/斜体切，再在纯文本段里替换 ASCII 条
+  return String(text ?? '').split(INLINE).flatMap((part, i) => {
     const key = `${keyPrefix}-${i}`
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return [<code key={key}>{part.slice(1, -1)}</code>]
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return [<strong key={key}>{part.slice(2, -2)}</strong>]
+    }
+    if (part.startsWith('_') && part.endsWith('_') && part.length > 2) {
+      return [<em key={key}>{part.slice(1, -1)}</em>]
     }
     const chunks = splitAsciiBars(part)
     if (chunks.length === 1 && chunks[0].type === 'text') {

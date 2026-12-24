@@ -76,7 +76,7 @@ def to_float(v) -> float | None:
     """从任意文本里取出第一个数值（可含小数）；取不到返回 None。"""
     if v is None or str(v).strip() == "":
         return None
-    m = re.search(r"-?\d+(?:\.\d+)?", str(v))
+    m = re.search(r"[-−]?\d+(?:\.\d+)?", str(v))
     return float(m.group()) if m else None
 
 

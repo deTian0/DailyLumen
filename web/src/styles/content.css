@@ -324,6 +324,10 @@
 .md-table tbody tr:hover td {
   background: var(--hover-tint);
 }
+.lag-table th,
+.lag-table td {
+  white-space: normal;
+}
 
 /* ---------- 系统状态 kv ---------- */
 .kv {

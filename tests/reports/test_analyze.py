@@ -473,7 +473,9 @@ class TestWeekHighlights(_DB):
         self.assertIn("## 六、训练结构", text)
         self.assertIn("## 七、学习记录", text)
         self.assertIn("## 八、承诺兑现", text)
-        self.assertIn("## 九、自动生成说明", text)
+        self.assertIn("## 九、行为实验", text)
+        self.assertIn("## 十、自动生成说明", text)
+        self.assertLess(text.index("## 九、行为实验"), text.index("## 十、自动生成说明"))
 
     def test_render_first_week_no_prev(self):
         self._seed_two_weeks()

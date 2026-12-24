@@ -101,6 +101,26 @@ class TestParseTable(unittest.TestCase):
         self.assertEqual(items[0]["meal"], "breakfast")
         self.assertEqual(items[0]["kcal"], 250.0)
 
+    def test_record_kcal_header(self):
+        """薄荷截图整理出的「记录 kcal」表头必须能入库，不能整列丢成 NULL。"""
+        body = (
+            "| 餐次 | 食物 | 记录 kcal | 备注 |\n"
+            "|------|------|-----------|------|\n"
+            "| 早 | 煮鸡蛋 1个 | 78 | 早餐合计 240 |\n"
+        )
+        items = parse_table(body)
+        self.assertEqual(items[0]["kcal"], 78.0)
+        self.assertEqual(items[0]["note"], "早餐合计 240")
+
+    def test_unicode_minus_in_exercise_kcal(self):
+        """「−969」用的是 U+2212，须保留负号，不能入库成正热量。"""
+        body = (
+            "| 餐次 | 食物 | 记录 kcal | 备注 |\n"
+            "|------|------|-----------|------|\n"
+            "| 运动 | 走路（健身运动） | −969 | 消耗 |\n"
+        )
+        self.assertEqual(parse_table(body)[0]["kcal"], -969.0)
+
     def test_macro_columns_optional(self):
         body = (
             "| 餐次 | 食物 | 蛋白 | 碳水 | 脂肪 |\n"

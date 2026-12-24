@@ -29,6 +29,11 @@ export function toProseSource(text) {
       }
       continue
     }
+    if (/^-{4,}$/.test(t)) {
+      out.push('---')
+      i += 1
+      continue
+    }
     const sec = SEC_DASH.exec(t)
     if (sec) {
       const title = sec[1].replace(/^\d+\.\s*/, '').trim()
@@ -50,7 +55,9 @@ export function toProseSource(text) {
         out.push(body)
       } else if (/^source=/.test(body) || /^python -m /.test(body)) {
         out.push(`> \`${body}\``)
-      } else if (/^[✓✔✕×⚠·•]/.test(body) || /^(OK|WARN|FAIL|PASS)\b/i.test(body)) {
+      } else if (/^[-•·]\s+/.test(body)) {
+        out.push(`- ${body.replace(/^[-•·]\s+/, '')}`)
+      } else if (/^[✓✔✕×⚠]/.test(body) || /^(OK|WARN|FAIL|PASS)\b/i.test(body)) {
         out.push(`- ${body}`)
       } else {
         out.push(`- ${body}`)

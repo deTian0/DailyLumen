@@ -18,6 +18,12 @@
 .task:last-child {
   margin-bottom: 0;
 }
+.task-nodot {
+  grid-template-columns: 1fr auto;
+}
+.task-plain {
+  grid-template-columns: 1fr;
+}
 /* B16：状态点统一用 ink 语义色（装饰亮色 --green/--red 不再当主指示） */
 .dot {
   width: 9px;

@@ -1,5 +1,6 @@
 // D5：承诺明细（只读）。消费 collect 已有 items；不改判定口径 / 兑现率。
 import { StatusMark } from '../Common'
+import { inline } from '../../lib/markdown'
 
 const STATUS_UI = {
   missed: { tone: 'crit', label: '未兑现' },
@@ -49,7 +50,7 @@ export function PromiseDetailList({ data }) {
               <li key={key} className="task">
                 <span className="dot" aria-hidden="true" />
                 <div className="task-body">
-                  <div className="title">{r.text || '（空承诺）'}</div>
+                  <div className="title">{inline(r.text || '（空承诺）', key)}</div>
                   <div className="sub">
                     {r.date}
                     {r.bucket_label ? ` · ${r.bucket_label}` : ''}

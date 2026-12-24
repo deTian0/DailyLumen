@@ -486,7 +486,7 @@ def render_week_md(conn, iso_week: int, *, summary: dict | None = None) -> str |
     )
     L += render_week_experiments_md(exp_data)
     L += [
-        "", "## 九、自动生成说明", "",
+        "", "## 十、自动生成说明", "",
         "> 本文件由 CLI `--write` 落盘。关键发现 / 与上周对比 / 行动清单等叙事段"
         "请人工补写，或继续沿用既有手写周总结（默认**不**用本渲染器回填历史件）。",
         "", "---", "",

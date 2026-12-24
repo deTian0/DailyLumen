@@ -153,17 +153,19 @@ export function buildChartOption(data, theme) {
 
   if (kind === 'nutrition') {
     const pref = loadLegendSelected(kind, series)
+    const hasRight = Array.isArray(series[1]?.values) && series[1].values.some((v) => v != null)
+    const rightAxis = axisLabel(series[1].values, series[1].unit, axisCommon)
     return {
       tooltip,
       legend: {
         show: true, top: 4, selectedMode: true, ...legendStyle,
         ...(pref ? { selected: pref } : {}),
       },
-      grid: { ...baseGrid, right: 56 },
+      grid: hasRight ? { ...baseGrid, right: 56 } : baseGrid,
       xAxis: dateAxis(dates, axisCommon),
       yAxis: [
         axisLabel(series[0].values, series[0].unit, axisCommon),
-        axisLabel(series[1].values, series[1].unit, axisCommon),
+        hasRight ? rightAxis : { ...rightAxis, show: false },
       ],
       series: series.map((s) => lineSeries(s, t)),
       textStyle,
@@ -199,8 +201,10 @@ export function buildChartOption(data, theme) {
     opt.series[0].markLine = {
       silent: true, symbol: 'none',
       lineStyle: { color: c.markLine, type: 'dashed', width: 1 },
-      data: [{ yAxis: target.low, label: { formatter: `${target.low}`, color: c.markLine } },
-             { yAxis: target.high, label: { formatter: `${target.high}`, color: c.markLine } }],
+      data: [
+        { yAxis: target.low, label: { formatter: `${target.low}`, color: c.markLine, position: 'insideEndBottom' } },
+        { yAxis: target.high, label: { formatter: `${target.high}`, color: c.markLine, position: 'insideEndTop' } },
+      ],
     }
   }
   return opt

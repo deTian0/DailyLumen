@@ -62,7 +62,7 @@ MEAL_ORDER = ["breakfast", "lunch", "dinner", "snack", "other"]
 _HEADER_ALIASES = {
     "meal": ("餐次", "餐", "顿", "meal"),
     "desc": ("食物", "食品", "名称", "内容", "desc", "food", "item"),
-    "kcal": ("估算 kcal", "kcal", "千卡", "热量", "大卡"),
+    "kcal": ("估算 kcal", "记录 kcal", "kcal", "千卡", "热量", "大卡"),
     "protein_g": ("蛋白", "蛋白质", "protein"),
     "carb_g": ("碳水", "碳水化合物", "carb"),
     "fat_g": ("脂肪", "fat"),
