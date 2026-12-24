@@ -10,6 +10,7 @@ import { Loading } from './components/Common.jsx'
 const Today = lazy(() => import('./pages/Today.jsx'))
 const Reports = lazy(() => import('./pages/Reports.jsx'))
 const Analytics = lazy(() => import('./pages/Analytics.jsx'))
+const Finance = lazy(() => import('./pages/Finance.jsx'))
 const Doctor = lazy(() => import('./pages/Doctor.jsx'))
 const Life = lazy(() => import('./pages/Life.jsx'))
 const Search = lazy(() => import('./pages/Search.jsx'))
@@ -47,6 +48,7 @@ const NAV = [
   { id: 'life', label: '生活管家', ico: '♥', Page: Life },
   { id: 'reports', label: '复盘与报告', ico: '◎', Page: Reports },
   { id: 'analytics', label: '分析', ico: '▤', Page: Analytics },
+  { id: 'finance', label: '财务', ico: '¥', Page: Finance },
   { id: 'search', label: '搜索', ico: '⌕', Page: Search },
   { id: 'doctor', label: '体检', ico: '✚', Page: Doctor },
 ]

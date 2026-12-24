@@ -169,6 +169,18 @@ export const api = {
   weekMdPath: (year, week) => `/api/reports/week.md${qs({ year, week })}`,
   weekDraft: (year, week, o) => json(`/api/reports/week/draft${qs({ year, week })}`, o),
   monthMdPath: (month) => `/api/reports/month.md${qs({ month })}`,
+  // 财务看板 API（只读 + 写操作受 --enable-write 门控）
+  financeMonths: (o) => json('/api/finance/months', o),
+  financeMonthly: (month, o) => json(`/api/finance/monthly${qs({ month })}`, o),
+  financeTrend: (params, o) => json(`/api/finance/trend${qs(params)}`, o),
+  financeTransactions: (params, o) => json(`/api/finance/transactions${qs(params)}`, o),
+  financeSnapshots: (month, o) => json(`/api/finance/snapshots${qs({ month })}`, o),
+  financeBudgets: (month, o) => json(`/api/finance/budgets${qs({ month })}`, o),
+  financeImportPreview: (body, o) => json('/api/finance/import/preview', { ...o, method: 'POST', body }),
+  financeImportConfirm: (body, o) => json('/api/finance/import/confirm', { ...o, method: 'POST', body }),
+  financeSaveSnapshots: (body, o) => json('/api/finance/snapshots', { ...o, method: 'POST', body }),
+  financeSaveBudgets: (body, o) => json('/api/finance/budgets', { ...o, method: 'POST', body }),
+  financeSaveOverride: (body, o) => json('/api/finance/overrides', { ...o, method: 'POST', body }),
   blobUrl,
 }
 

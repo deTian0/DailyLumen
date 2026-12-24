@@ -340,6 +340,170 @@ def latest_transaction_month(conn: sqlite3.Connection) -> str | None:
     return str(row[0]) if row and row[0] else None
 
 
+def list_available_months(conn: sqlite3.Connection) -> list[str]:
+    """返回库中存在流水的月份列表（降序 YYYY-MM）。"""
+    rows = conn.execute(
+        "SELECT DISTINCT month FROM fin_transactions ORDER BY month DESC"
+    ).fetchall()
+    return [str(r[0]) for r in rows if r[0]]
+
+
+def list_finance_imports(
+    conn: sqlite3.Connection,
+    *,
+    limit: int = 12,
+) -> list[dict[str, Any]]:
+    """查询最近 ``limit`` 条随手记导入日志。"""
+    if not _table_exists(conn, "import_log"):
+        return []
+    rows = conn.execute(
+        "SELECT id, file_name, file_hash, status, record_count, imported_at "
+        "FROM import_log WHERE importer=? ORDER BY id DESC LIMIT ?",
+        (_IMPORTER_NAME, int(limit)),
+    ).fetchall()
+    keys = ("id", "file_name", "file_hash", "status", "record_count", "imported_at")
+    return [dict(zip(keys, r, strict=True)) for r in rows]
+
+
+def compute_monthly_trend(
+    conn: sqlite3.Connection,
+    *,
+    months: int = 12,
+    end_month: str | None = None,
+) -> list[dict[str, Any]]:
+    """以 ``end_month``（默认最新月）为终点，向前取最近 ``months`` 个有数据月份（升序返回）。"""
+    target_end = end_month.strip() if end_month else latest_transaction_month(conn)
+    if not target_end:
+        return []
+
+    rows = conn.execute(
+        "SELECT month, "
+        "COALESCE(SUM(CASE WHEN counts_in_income=1 THEN amount ELSE 0 END), 0.0), "
+        "COALESCE(SUM(CASE WHEN counts_in_spend=1 THEN amount ELSE 0 END), 0.0) "
+        "FROM fin_transactions WHERE month<=? "
+        "GROUP BY month ORDER BY month DESC LIMIT ?",
+        (target_end, int(months)),
+    ).fetchall()
+    if not rows:
+        return []
+
+    sel_months = [str(r[0]) for r in rows]
+    nw_map: dict[str, float] = {}
+    if _table_exists(conn, "fin_balance_snapshots") and sel_months:
+        ph = ",".join("?" * len(sel_months))
+        nw_rows = conn.execute(
+            f"SELECT month, SUM(cny_amount) FROM fin_balance_snapshots "
+            f"WHERE month IN ({ph}) GROUP BY month",
+            tuple(sel_months),
+        ).fetchall()
+        nw_map = {str(r[0]): round(float(r[1] or 0.0), 2) for r in nw_rows}
+
+    out: list[dict[str, Any]] = []
+    for r in reversed(rows):
+        m = str(r[0])
+        inc = round(float(r[1] or 0.0), 2)
+        exp = round(float(r[2] or 0.0), 2)
+        net = round(inc - exp, 2)
+        sr = round(net / inc * 100, 1) if inc > 0 else None
+        out.append({
+            "month": m,
+            "income": inc,
+            "expense": exp,
+            "net_saving": net,
+            "saving_rate": sr,
+            "net_worth": nw_map.get(m),
+        })
+    return out
+
+
+def query_transactions(
+    conn: sqlite3.Connection,
+    *,
+    month: str,
+    cat1: str | None = None,
+    txn_type: str | None = None,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """查询某月流水明细（含人工覆盖标注与分页）。"""
+    where: list[str] = ["t.month = ?"]
+    params: list[Any] = [month.strip()]
+
+    if cat1:
+        where.append("COALESCE(o.cat1, t.cat1) = ?")
+        params.append(cat1.strip())
+
+    if txn_type:
+        tt = txn_type.strip()
+        if tt == "adjust":
+            where.append("t.txn_type IN ('balance_adj', 'debt_adj')")
+        else:
+            where.append("t.txn_type = ?")
+            params.append(tt)
+
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        where.append(
+            "(t.note LIKE ? OR t.merchant LIKE ? OR COALESCE(o.cat1, t.cat1) LIKE ? "
+            "OR COALESCE(o.cat2, t.cat2) LIKE ? OR t.account LIKE ? OR COALESCE(o.tag, '') LIKE ?)"
+        )
+        params.extend([like, like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+    base_from = (
+        "FROM fin_transactions t "
+        "LEFT JOIN fin_txn_overrides o ON o.txn_hash = t.txn_hash "
+        f"WHERE {where_sql}"
+    )
+
+    total_row = conn.execute(f"SELECT COUNT(*) {base_from}", tuple(params)).fetchone()
+    total = int(total_row[0]) if total_row else 0
+
+    rows = conn.execute(
+        "SELECT t.txn_hash, t.txn_type, t.occurred_at, t.date, t.month, t.hour, "
+        "COALESCE(o.cat1, t.cat1), COALESCE(o.cat2, t.cat2), "
+        "t.cat1, t.cat2, t.account, t.account_to, t.currency, t.amount, "
+        "t.merchant, t.project, t.note, "
+        "COALESCE(o.tag, ''), COALESCE(o.note_extra, ''), "
+        "CASE WHEN o.txn_hash IS NOT NULL THEN 1 ELSE 0 END "
+        f"{base_from} ORDER BY t.occurred_at DESC, t.id DESC LIMIT ? OFFSET ?",
+        (*params, int(limit), int(offset)),
+    ).fetchall()
+
+    items: list[dict[str, Any]] = []
+    for r in rows:
+        items.append({
+            "txn_hash": str(r[0]),
+            "txn_type": str(r[1]),
+            "occurred_at": str(r[2]),
+            "date": str(r[3]),
+            "month": str(r[4]),
+            "hour": int(r[5]) if r[5] is not None else None,
+            "cat1": str(r[6] or ""),
+            "cat2": str(r[7] or ""),
+            "raw_cat1": str(r[8] or ""),
+            "raw_cat2": str(r[9] or ""),
+            "account": str(r[10] or ""),
+            "account_to": str(r[11] or ""),
+            "currency": str(r[12] or "CNY"),
+            "amount": round(float(r[13] or 0.0), 2),
+            "merchant": str(r[14] or ""),
+            "project": str(r[15] or ""),
+            "note": str(r[16] or ""),
+            "tag": str(r[17] or ""),
+            "note_extra": str(r[18] or ""),
+            "has_override": bool(r[19]),
+        })
+
+    return {
+        "total": total,
+        "limit": int(limit),
+        "offset": int(offset),
+        "items": items,
+    }
+
+
 def _load_effective_txns(conn: sqlite3.Connection, month: str) -> list[dict[str, Any]]:
     rows = conn.execute(
         "SELECT t.txn_hash, t.txn_type, t.occurred_at, t.date, t.month, t.hour, "
