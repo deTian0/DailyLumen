@@ -874,10 +874,73 @@ def diagnose(db_path: str | None = None, input_dir: str | None = None,
         result["day_ready"] = assess_day_ready(
             ready_day, db_path=db_path, input_dir=input_dir, conn=conn,
         )
+        # Phase B1：财务数据健康（建议性；不影响 is_healthy 与 fuse rc）
+        result["finance_health"] = finance_health_status(conn, today=today)
     finally:
         if owns_conn:
             conn.close()
     return result
+
+
+def finance_health_status(conn, *, today: str) -> dict:
+    """财务健康守卫（建议性）：导入鲜度 / 余额快照 / 近 30 天完整度。"""
+    tables = {
+        r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if "fin_transactions" not in tables:
+        return {"available": False}
+
+    today_d = _date.fromisoformat(today)
+
+    # 1. 导入鲜度（> 35 天）
+    import_days_ago = None
+    last_imported_at = None
+    if "import_log" in tables:
+        row = conn.execute(
+            "SELECT MAX(imported_at) FROM import_log WHERE importer='suishouji_xlsx'"
+        ).fetchone()
+        if row and row[0]:
+            last_imported_at = str(row[0])[:10]
+            try:
+                import_days_ago = (today_d - _date.fromisoformat(last_imported_at)).days
+            except ValueError:
+                import_days_ago = None
+    import_stale = import_days_ago is not None and import_days_ago > 35
+
+    # 2. 最新完整月是否缺少余额快照
+    prev_m_d = today_d.replace(day=1) - timedelta(days=1)
+    last_complete_month = prev_m_d.strftime("%Y-%m")
+    snapshot_missing = False
+    if "fin_balance_snapshots" in tables:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM fin_balance_snapshots WHERE month=?",
+            (last_complete_month,),
+        ).fetchone()
+        snapshot_missing = (int(row[0] or 0) if row else 0) == 0
+
+    # 3. 近 30 天有流水天数占比（< 70%）
+    start_30 = (today_d - timedelta(days=29)).isoformat()
+    row = conn.execute(
+        "SELECT COUNT(DISTINCT date) FROM fin_transactions WHERE date >= ? AND date <= ?",
+        (start_30, today),
+    ).fetchone()
+    active_days_30 = int(row[0] or 0) if row else 0
+    completeness_pct = round(active_days_30 / 30.0 * 100.0, 1)
+    completeness_low = active_days_30 > 0 and completeness_pct < 70.0
+
+    return {
+        "available": True,
+        "last_imported_at": last_imported_at,
+        "import_days_ago": import_days_ago,
+        "import_stale": import_stale,
+        "last_complete_month": last_complete_month,
+        "snapshot_missing": snapshot_missing,
+        "active_days_30": active_days_30,
+        "completeness_pct_30": completeness_pct,
+        "completeness_low": completeness_low,
+    }
 
 
 from .doctor_render import (  # noqa: E402, F401

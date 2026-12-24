@@ -929,6 +929,38 @@ def summarize(result: dict) -> dict:
              summary=render_day_ready_line(ready),
              advice=f"对象日 {ready.get('day')}")
 
+    fh = result.get("finance_health") or {}
+    if fh.get("available"):
+        if fh.get("import_stale"):
+            _add(
+                "finance_import_stale",
+                "财务账本导入鲜度",
+                "warn",
+                count=fh.get("import_days_ago"),
+                summary=f"距上次随手记导入已 {fh.get('import_days_ago')} 天（上次 {fh.get('last_imported_at')}；建议性）",
+                advice="前往随手记导出 .xlsx 后在财务看板上传更新",
+                affects_health=False,
+            )
+        if fh.get("snapshot_missing"):
+            _add(
+                "finance_snapshot_missing",
+                "月末余额快照缺失",
+                "warn",
+                summary=f"{fh.get('last_complete_month')} 尚未录入账户余额快照（建议性）",
+                advice="在财务看板「净资产与预算」录入月末快照，维持应急金曲线",
+                affects_health=False,
+            )
+        if fh.get("completeness_low"):
+            _add(
+                "finance_completeness_low",
+                "近 30 天记账完整度",
+                "warn",
+                count=fh.get("active_days_30"),
+                summary=f"近 30 天仅有 {fh.get('active_days_30')} 天有流水（{fh.get('completeness_pct_30')}% < 70%；建议性）",
+                advice="检查是否漏记小额支出或尚未导入最新账本",
+                affects_health=False,
+            )
+
     return {
         "healthy": healthy,
         "conclusion": "数据健康" if healthy else "存在待处理项，见上方标记",

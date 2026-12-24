@@ -153,11 +153,39 @@ def collect_morning(
         for it in (fuse_data.get("absolute") or [])
     ]
 
+    nudge = None
+    try:
+        from ..core.daily_nudge import select_daily_nudge
+        from ..storage.finance_repo import compute_monthly_summary, latest_transaction_month
+        from .levers import collect_levers
+        from .themes import collect_patterns
+
+        fin_sum = None
+        try:
+            fm = latest_transaction_month(conn)
+            if fm:
+                fin_sum = compute_monthly_summary(conn, fm)
+        except Exception:
+            fin_sum = None
+        pats = collect_patterns(conn, days=90, end=as_of)
+        lvs = collect_levers(conn, target="energy", days=180, end=as_of, top_n=1)
+        nudge = select_daily_nudge(
+            today_iso=as_of,
+            finance_summary=fin_sum,
+            patterns=pats,
+            levers=lvs,
+            yesterday_energy=day.get("energy") if day else None,
+            yesterday_system_score=day.get("system_score") if day else None,
+        )
+    except Exception:
+        nudge = None
+
     todo_list = list(todos) if todos is not None else []
     return {
         "slot": "morning",
         "as_of": as_of,
         "yesterday": yday,
+        "nudge": nudge,
         "scores": scores,
         "fuse": {
             "as_of": fuse_data.get("as_of"),
