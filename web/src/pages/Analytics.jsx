@@ -146,6 +146,120 @@ function PhoneStructureView({ days }) {
   )
 }
 
+function LeversCard() {
+  const [target, setTarget] = useState('energy')
+  const data = useAsync((signal) => api.levers({ target, days: 180 }, { signal }), [target])
+  const targets = [
+    { id: 'energy', label: '精力' },
+    { id: 'work', label: '深度工作' },
+    { id: 'system', label: '系统分' },
+  ]
+  return (
+    <Card
+      title="个人状态开关 Top 3"
+      meta="近 180 天 · 中位数差 & Cohen's d"
+      actions={
+        <div className="seg" role="group" aria-label="状态目标">
+          {targets.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`seg-btn ${target === t.id ? 'active' : ''}`}
+              aria-pressed={target === t.id}
+              onClick={() => setTarget(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
+        : !data.data ? <Loading label="正在计算状态开关…" />
+        : (
+          <>
+            {data.data.sample_warning && (
+              <div className="banner banner-warn" role="status">{data.data.sample_warning}</div>
+            )}
+            {!(data.data.top_levers || []).length ? (
+              <p className="muted">暂无足够样本计算状态开关。</p>
+            ) : (
+              <ul className="task-list" aria-label="状态开关列表">
+                {data.data.top_levers.map((lv, idx) => (
+                  <li key={lv.key} className="task task-plain">
+                    <div className="task-body">
+                      <div className="title">
+                        {idx + 1}. {lv.label}
+                        <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>
+                          |d|={lv.abs_d.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="sub">
+                        高状态中位 <strong>{lv.high_median_display}</strong> vs 低状态中位 {lv.low_median_display}
+                        {' · '}{lv.suggestion}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">{data.data.note}</p>
+          </>
+        )}
+    </Card>
+  )
+}
+
+function DietCostCard() {
+  const data = useAsync((signal) => api.financeDiet({ months: 3 }, { signal }), [])
+  return (
+    <Card title="饮食花费 vs 蛋白达标" meta="近 3 月 · 餐饮性价比">
+      {data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
+        : !data.data ? <Loading label="正在计算饮食性价比…" />
+        : !data.data.available ? (
+          <p className="muted">{data.data.note || '暂无可匹配的餐饮流水与营养数据。'}</p>
+        ) : (
+          <>
+            <p className="hint" style={{ marginBottom: 8 }}>
+              总餐饮 <strong>¥{Number(data.data.total_food_spend).toLocaleString()}</strong>
+              {' · '}正餐 {data.data.meal_pct}% / 饮品零食 {data.data.drink_snack_pct}%
+              {data.data.cost_per_protein_g != null
+                ? ` · 平均 ¥${Number(data.data.cost_per_protein_g).toFixed(3)}/g 蛋白`
+                : ''}
+            </p>
+            <div className="md-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>分组</th><th>天数</th><th>日均花费</th><th>均热量</th><th>均蛋白</th><th>达标率</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">高花费日</th>
+                    <td>{data.data.high_spend_days.days}</td>
+                    <td>¥{data.data.high_spend_days.avg_spend ?? '—'}</td>
+                    <td>{data.data.high_spend_days.avg_kcal ?? '—'}</td>
+                    <td>{data.data.high_spend_days.avg_protein_g ?? '—'}g</td>
+                    <td>{data.data.high_spend_days.protein_hit_rate_pct != null ? `${data.data.high_spend_days.protein_hit_rate_pct}%` : '—'}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">低花费日</th>
+                    <td>{data.data.low_spend_days.days}</td>
+                    <td>¥{data.data.low_spend_days.avg_spend ?? '—'}</td>
+                    <td>{data.data.low_spend_days.avg_kcal ?? '—'}</td>
+                    <td>{data.data.low_spend_days.avg_protein_g ?? '—'}g</td>
+                    <td>{data.data.low_spend_days.protein_hit_rate_pct != null ? `${data.data.low_spend_days.protein_hit_rate_pct}%` : '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+    </Card>
+  )
+}
+
 export default function Analytics({ toast }) {
   const [kind, setKind] = useState('trends')
   const [rangeDays, setRangeDays] = useState(30)
@@ -171,7 +285,10 @@ export default function Analytics({ toast }) {
       <header className="topbar">
         <div>
           <h1>分析</h1>
-          <p className="subtitle">数据概览与图表（与 CLI `stats` / `chart` 同源）</p>
+          <p className="subtitle">
+            跨领域行为洞察（与 CLI <code>stats</code> / <code>chart</code> / <code>levers</code> 同源）
+            {' · '}<a href="#/finance">查看完整财务账单与净资产 →</a>
+          </p>
         </div>
       </header>
       {stats.error ? (
@@ -256,6 +373,9 @@ export default function Analytics({ toast }) {
         <ChartView kind={kind} label={CHARTS.find((c) => c.id === kind).label} rangeDays={rangeDays} />
       </Card>
 
+      <LeversCard />
+      <DietCostCard />
+
       <Card
         title="手机使用结构"
         meta={`近 ${rangeDays || 30} 天 · app_usage`}
@@ -269,7 +389,7 @@ export default function Analytics({ toast }) {
         ) : !corr.data ? (
           <Loading label="正在计算滞后相关…" />
         ) : (
-          <div className="md-table" tabIndex={0} role="region" aria-label="滞后相关表">
+          <div className="md-table lag-table" tabIndex={0} role="region" aria-label="滞后相关表">
             <table>
               <thead>
                 <tr>
@@ -286,11 +406,22 @@ export default function Analytics({ toast }) {
                     <th scope="row">{p.label}</th>
                     {(p.lags || []).map((lg) => (
                       <td key={lg.lag}>
-                        {!lg.sufficient
-                          ? `数据不足 (n=${lg.n})`
-                          : lg.r === null
-                            ? `— (n=${lg.n})`
-                            : `${lg.r >= 0 ? '+' : ''}${lg.r.toFixed(3)} (n=${lg.n}, ${lg.confidence})`}
+                        {!lg.sufficient ? (
+                          <>
+                            <div>数据不足</div>
+                            <div className="muted" style={{ fontSize: 11 }}>(n={lg.n})</div>
+                          </>
+                        ) : lg.r === null ? (
+                          <>
+                            <div>—</div>
+                            <div className="muted" style={{ fontSize: 11 }}>(n={lg.n})</div>
+                          </>
+                        ) : (
+                          <>
+                            <div>{`${lg.r >= 0 ? '+' : ''}${lg.r.toFixed(3)}`}</div>
+                            <div className="muted" style={{ fontSize: 11 }}>(n={lg.n}, {lg.confidence})</div>
+                          </>
+                        )}
                       </td>
                     ))}
                   </tr>

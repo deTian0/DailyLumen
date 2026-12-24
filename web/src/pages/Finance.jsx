@@ -8,9 +8,11 @@ import FinanceOverview from '../components/finance/FinanceOverview.jsx'
 import FinanceTransactions from '../components/finance/FinanceTransactions.jsx'
 import FinanceAssetsBudgets from '../components/finance/FinanceAssetsBudgets.jsx'
 import FinanceImportPanel from '../components/finance/FinanceImportPanel.jsx'
+import FinanceYearPanel from '../components/finance/FinanceYearPanel.jsx'
 
 const TABS = [
   { id: 'overview', label: '总览' },
+  { id: 'year', label: '年度与订阅' },
   { id: 'transactions', label: '流水明细' },
   { id: 'assets', label: '净资产与预算' },
   { id: 'import', label: '导入更新' },
@@ -41,6 +43,10 @@ export default function Finance({ toast, health }) {
   const monthlyState = useAsync(
     (signal) => (activeMonth ? api.financeMonthly(activeMonth, { signal }) : Promise.resolve({ month: null, summary: null, cross: null, markdown: '' })),
     [activeMonth],
+  )
+  const coachState = useAsync(
+    (signal) => (activeMonth && tab === 'markdown' ? api.financeCoachPrompt(activeMonth, { signal }) : Promise.resolve(null)),
+    [activeMonth, tab],
   )
   const trendState = useAsync((signal) => api.financeTrend({ months: 12 }, { signal }), [])
 
@@ -125,6 +131,10 @@ export default function Finance({ toast, health }) {
           )
       )}
 
+      {!monthsState.loading && !monthsState.error && activeMonth && tab === 'year' && (
+        <FinanceYearPanel defaultYear={Number(activeMonth.slice(0, 4)) || undefined} />
+      )}
+
       {!monthsState.loading && !monthsState.error && activeMonth && tab === 'transactions' && (
         <FinanceTransactions
           month={activeMonth}
@@ -147,7 +157,14 @@ export default function Finance({ toast, health }) {
       {!monthsState.loading && !monthsState.error && activeMonth && tab === 'markdown' && (
         <Card
           title={`${activeMonth} 月报全文`}
-          actions={<CopyButton text={monthlyState.data?.markdown || ''} toast={toast} />}
+          actions={(
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {coachState.data?.markdown && (
+                <CopyButton text={coachState.data.markdown} toast={toast} label="复制月度 AI 教练包" />
+              )}
+              <CopyButton text={monthlyState.data?.markdown || ''} toast={toast} />
+            </div>
+          )}
         >
           {monthlyState.data?.markdown
             ? <Markdown source={monthlyState.data.markdown} />

@@ -13,6 +13,9 @@ const DOCTOR_CTAS = {
   inbox: { href: '#/reports?tab=ctx', label: '去处理收件箱 →' },
   training_sync: { href: '#/life?tab=coach&focus=keepstrong-sync', label: '去练练同步 →' },
   data_completeness: { href: '#/reports?tab=ctx', label: '去读图 / 导入补录 →' },
+  finance_import_stale: { href: '#/finance?tab=import', label: '去导入随手记账本 →' },
+  finance_snapshot_missing: { href: '#/finance?tab=assets', label: '去录入月末余额快照 →' },
+  finance_completeness_low: { href: '#/finance?tab=import', label: '去检查/导入账本 →' },
 }
 
 export function CompletenessView({ data }) {
@@ -26,7 +29,7 @@ export function CompletenessView({ data }) {
             (m.present_days || []).map((p) => p.source_kind).filter(Boolean),
           )]
           return (
-            <li key={m.field} className="task">
+            <li key={m.field} className="task task-nodot">
               <div className="task-body">
                 <div className="title">
                   {m.label}
@@ -103,6 +106,7 @@ export default function Doctor({ toast }) {
   const fuse = useAsync((signal) => api.fuse(undefined, { signal }), [])
   const errs = useAsync((signal) => api.integrationErrors({ signal }), [])
   const last = errs.data?.last
+  const lastMsg = last?.error_summary || last?.summary || last?.message || ''
   const summary = doc.data?.summary
   const healthy = doc.data?.healthy
   const busy = doc.loading || fuse.loading || errs.loading
@@ -111,7 +115,7 @@ export default function Doctor({ toast }) {
       <header className="topbar">
         <div>
           <h1>体检</h1>
-          <p className="subtitle">与 CLI `doctor` / `fuse` 同源，只读</p>
+          <p className="subtitle">与 CLI <code>doctor</code> / <code>fuse</code> 同源，只读</p>
         </div>
         <div className="top-actions">
           <button
@@ -141,9 +145,9 @@ export default function Doctor({ toast }) {
           tone={last ? 'amber' : 'green'} />
       </section>
 
-      {last && (
+      {lastMsg && (
         <div className="banner banner-warn" role="status">
-          {last.error_summary}
+          {lastMsg}
         </div>
       )}
 

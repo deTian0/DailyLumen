@@ -14,6 +14,9 @@ const mockApi = vi.hoisted(() => ({
   financeSaveSnapshots: vi.fn(),
   financeSaveBudgets: vi.fn(),
   financeSaveOverride: vi.fn(),
+  financeNetworth: vi.fn(async () => ({ available: false, items: [] })),
+  financeYear: vi.fn(async () => ({ available: false, available_years: [] })),
+  financeCoachPrompt: vi.fn(async () => ({ month: '2026-12', markdown: '' })),
 }))
 
 vi.mock('../lib/api', () => ({

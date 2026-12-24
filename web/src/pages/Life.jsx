@@ -173,6 +173,10 @@ export default function Life({ toast, health }) {
   const [pickedDate, setPickedDate] = useState('')
   const cur = TABS.find((t) => t.id === tab) || TABS[0]
   const res = useAsync((signal) => cur.load(signal, cur.supportsDate ? pickedDate : ''), [tab, pickedDate])
+  const patterns = useAsync(
+    (signal) => (tab === 'promises' ? api.themePatterns({ days: 90 }, { signal }) : Promise.resolve(null)),
+    [tab],
+  )
   useEffect(() => {
     const onHash = () => {
       const q = hashQuery('tab')
@@ -251,7 +255,7 @@ export default function Life({ toast, health }) {
             查看日期
             <input
               type="date"
-              value={pickedDate}
+              value={pickedDate || (/^\d{4}-\d{2}-\d{2}$/.test(res.data?.data?.as_of || '') ? res.data.data.as_of : '')}
               onChange={(e) => setPickedDate(e.target.value)}
               aria-label="选择管家查看日期"
             />
@@ -321,6 +325,11 @@ export default function Life({ toast, health }) {
                     title="改进点取数骨架" date=""
                     desc="ai-context 同源取近 7 日数字落骨架；排序查书仍须走 life-decision-guide 会话，勾 1 条回填「三、一个改进点」。" />
                 </>
+              )}
+              {tab === 'promises' && patterns.data?.summary_line && (
+                <div className="banner" role="note" data-testid="promise-patterns-banner">
+                  <strong>高频触发场景：</strong>{patterns.data.summary_line}
+                </div>
               )}
               {tab === 'promises' && res.data.data && (
                 <PromiseDetailList data={res.data.data} />

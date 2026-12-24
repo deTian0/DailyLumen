@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errText } from '../../lib/api'
 import { invalidateAsyncCache, useAsync } from '../../lib/useAsync'
 import { Card, Empty, ErrorBox, Loading } from '../Common.jsx'
+import FinanceNetworthChart from './FinanceNetworthChart.jsx'
 
 const fmtCny = (v) => (v == null ? '—' : `¥${Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
@@ -95,9 +96,12 @@ export default function FinanceAssetsBudgets({ month, readonly, toast, onChanged
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
+      <FinanceNetworthChart targetMonths={6} />
       <Card
         title={`月末账户余额快照（${snapsState.data?.month || month || '—'}）`}
-        meta={nw ? `净资产 ${fmtCny(nw.net_worth)} · 应急金 ${nw.emergency_months ?? '—'} 个月` : '暂无快照'}
+        meta={nw
+          ? `净资产 ${fmtCny(nw.net_worth)} · 应急金(总支出/刚性) ${nw.emergency_months_total ?? nw.emergency_months ?? '—'}/${nw.emergency_months_rigid ?? '—'} 个月`
+          : '暂无快照'}
         actions={!readonly && snapItems.length > 0 && (
           <button type="button" className="btn-ghost" onClick={copyFromExisting}>
             从当前快照复制账户清单
@@ -114,7 +118,8 @@ export default function FinanceAssetsBudgets({ month, readonly, toast, onChanged
                 <span>总负债：<strong>{fmtCny(nw.total_debt)}</strong></span>
                 <span>净资产：<strong>{fmtCny(nw.net_worth)}</strong></span>
                 <span>流动资产：<strong>{fmtCny(nw.liquid_asset)}</strong></span>
-                <span>应急金覆盖：<strong>{nw.emergency_months != null ? `${nw.emergency_months} 个月` : '—'}</strong></span>
+                <span>应急金（总支出）：<strong>{(nw.emergency_months_total ?? nw.emergency_months) != null ? `${nw.emergency_months_total ?? nw.emergency_months} 个月` : '—'}</strong></span>
+                <span>应急金（刚性）：<strong>{nw.emergency_months_rigid != null ? `${nw.emergency_months_rigid} 个月` : '—'}</strong></span>
               </div>
             )}
             {snapItems.length === 0 ? (

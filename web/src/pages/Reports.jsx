@@ -12,6 +12,8 @@ import { ReviewSteps } from '../components/ReviewSteps'
 const TABS = [
   { id: 'week', label: '周报' },
   { id: 'month', label: '月报' },
+  { id: 'whitepaper', label: '年度白皮书' },
+  { id: 'persona', label: '个人使用说明书' },
   { id: 'ctx', label: '昨日上下文' },
 ]
 
@@ -358,6 +360,100 @@ function CtxView({ toast, health }) {
   )
 }
 
+function WhitepaperView({ toast }) {
+  const curYear = new Date().getFullYear()
+  const [year, setYear] = useState(curYear)
+  const years = [curYear, curYear - 1, curYear - 2]
+  const wp = useAsync((signal) => api.yearWhitepaper(year, { signal }), [year])
+  return (
+    <>
+      <div className="toolbar">
+        <div className="picker" role="group" aria-label="选择年份">
+          <label>
+            <span className="visually-hidden">选择年份</span>
+            <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      {wp.error ? <ErrorBox error={wp.error} onRetry={wp.reload} />
+        : !wp.data ? <Loading label="正在生成年度白皮书…" />
+        : (
+          <Card
+            title={`${wp.data.year} 年度个人白皮书`}
+            meta={wp.data.filename}
+            actions={
+              <div className="card-actions">
+                <CopyButton text={wp.data.markdown} toast={toast} />
+                <DownloadButton
+                  path={api.yearWhitepaperMdPath(year)}
+                  filename={wp.data.filename}
+                  toast={toast}
+                />
+                <button type="button" className="btn-ghost btn-sm" onClick={() => window.print()}>
+                  打印 / 导出 PDF
+                </button>
+              </div>
+            }
+          >
+            <div className="prose-panel">
+              <Markdown source={wp.data.markdown} />
+            </div>
+          </Card>
+        )}
+    </>
+  )
+}
+
+function PersonaView({ toast }) {
+  const [days, setDays] = useState(90)
+  const p = useAsync((signal) => api.persona({ days }, { signal }), [days])
+  return (
+    <>
+      <div className="toolbar">
+        <div className="seg" role="group" aria-label="统计窗口">
+          {[30, 90, 180].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={`seg-btn ${days === d ? 'active' : ''}`}
+              aria-pressed={days === d}
+              onClick={() => setDays(d)}
+            >
+              近 {d} 天
+            </button>
+          ))}
+        </div>
+      </div>
+      {p.error ? <ErrorBox error={p.error} onRetry={p.reload} />
+        : !p.data ? <Loading label="正在生成个人使用说明书…" />
+        : (
+          <Card
+            title="个人使用说明书（AI Context）"
+            meta={`更新于 ${p.data.updated_at} · 已脱敏`}
+            actions={
+              <div className="card-actions">
+                <CopyButton text={p.data.markdown} toast={toast} label="一键复制给 AI" />
+                <button
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  onClick={() => downloadMdText(p.data.markdown, '个人使用说明书.md')}
+                >
+                  下载 .md
+                </button>
+              </div>
+            }
+          >
+            <div className="prose-panel">
+              <Markdown source={p.data.markdown} />
+            </div>
+          </Card>
+        )}
+    </>
+  )
+}
+
 export default function Reports({ toast, health }) {
   // 支持从今日页「去复盘 →」直达（#/reports?tab=ctx），并与 URL hash 保持同步
   const [tab, setTab] = useState(() => {
@@ -412,6 +508,8 @@ export default function Reports({ toast, health }) {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'week' && <WeekView toast={toast} />}
         {tab === 'month' && <MonthView toast={toast} />}
+        {tab === 'whitepaper' && <WhitepaperView toast={toast} />}
+        {tab === 'persona' && <PersonaView toast={toast} />}
         {tab === 'ctx' && <CtxView toast={toast} health={health} />}
       </div>
     </>

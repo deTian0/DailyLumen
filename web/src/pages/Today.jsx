@@ -26,6 +26,8 @@ export default function Today({ toast, health }) {
   const [query, setQuery] = useState('')
   const [listFilter, setListFilter] = useState('')
   const [selectedWeekDay, setSelectedWeekDay] = useState('')
+  const [nudgeDismissed, setNudgeDismissed] = useState(false)
+  const [hlSeed, setHlSeed] = useState(0)
   const searchRef = useRef(null)
 
   useEffect(() => {
@@ -52,6 +54,15 @@ export default function Today({ toast, health }) {
     (signal) => api.trainingDay(undefined, { signal }),
     [],
     { cacheKey: `trainingDay:${day}`, ttlMs: 30_000 },
+  )
+  const morning = useAsync(
+    (signal) => api.steward('morning', {}, { signal }),
+    [],
+    { cacheKey: `morning:${day}`, ttlMs: 60_000 },
+  )
+  const highlight = useAsync(
+    (signal) => api.wereadDailyHighlight({ date: day, seed: hlSeed }, { signal }),
+    [day, hlSeed],
   )
   const evening = useAsync((signal) => api.steward('evening', {}, { signal }), [])
   const experiments = useAsync(
@@ -154,6 +165,24 @@ export default function Today({ toast, health }) {
           </div>
           <ReviewSteps ready={ready} />
         </section>
+      )}
+
+      {morning.data?.data?.nudge && !nudgeDismissed && (
+        <div className="banner banner-warn" role="status" data-testid="daily-nudge-strip"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <strong>{morning.data.data.nudge.title}</strong>
+            {' · '}{morning.data.data.nudge.detail}
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {morning.data.data.nudge.action_href && (
+              <a className="btn-ghost btn-sm" href={morning.data.data.nudge.action_href}>查看 →</a>
+            )}
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setNudgeDismissed(true)} aria-label="关闭今日提醒">
+              关闭
+            </button>
+          </div>
+        </div>
       )}
 
       {trainingDay.data && <TrainingDayStrip status={trainingDay.data} />}
@@ -410,6 +439,29 @@ export default function Today({ toast, health }) {
           {data?.bulk_hint && <p className="hint">{data.bulk_hint}</p>}
         </Card>
       </div>
+
+      {highlight.data?.highlight && (
+        <div className="row row-full">
+          <Card
+            title="今日读书回顾"
+            meta={`《${highlight.data.highlight.book}》`}
+            actions={(
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="btn-ghost btn-sm" onClick={() => setHlSeed((s) => s + 1)}>
+                  换一条
+                </button>
+                <a className="btn-ghost btn-sm" href={`#/search?q=${encodeURIComponent(highlight.data.highlight.book)}`}>
+                  同书笔记 →
+                </a>
+              </div>
+            )}
+          >
+            <blockquote style={{ margin: 0, paddingLeft: 12, borderLeft: '3px solid var(--accent, #0a6b60)', lineHeight: 1.65 }}>
+              {highlight.data.highlight.text}
+            </blockquote>
+          </Card>
+        </div>
+      )}
 
       <div className="row row-full">
         <SystemCard health={health} />
