@@ -30,6 +30,10 @@ from .schema_defs import (
     _CLICKUP_DONE_DDL,
     _DATA_SOURCES_DDL,
     _EXPERIMENTS_DDL,
+    _FIN_BALANCE_SNAPSHOTS_DDL,
+    _FIN_BUDGETS_DDL,
+    _FIN_TRANSACTIONS_DDL,
+    _FIN_TXN_OVERRIDES_DDL,
     _HABIT_LOGS_DDL,
     _IMPORT_LOG_DDL,
     _INDEXES,
@@ -344,6 +348,22 @@ def _migrate_learning_cards(conn: sqlite3.Connection) -> bool:
     return created
 
 
+def _migrate_finance(conn: sqlite3.Connection) -> bool:
+    """v19 → v20：建财务四表（幂等）。返回是否本次新创建了任一表。"""
+    names = _table_names(conn)
+    created = False
+    for tname, ddl in (
+        ("fin_transactions", _FIN_TRANSACTIONS_DDL),
+        ("fin_txn_overrides", _FIN_TXN_OVERRIDES_DDL),
+        ("fin_balance_snapshots", _FIN_BALANCE_SNAPSHOTS_DDL),
+        ("fin_budgets", _FIN_BUDGETS_DDL),
+    ):
+        if tname not in names:
+            conn.execute(ddl)
+            created = True
+    return created
+
+
 def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     """执行全部增量迁移（幂等）。返回本次迁移动作摘要。
 
@@ -378,6 +398,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             "app_usage_created": False,
             "experiments_created": False,
             "learning_cards_created": False,
+            "finance_created": False,
         }
     _migrate_daily_reviews(conn)
     rebuilt = _migrate_exercise_src_check(conn)
@@ -396,6 +417,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     _migrate_app_usage(conn)
     _migrate_experiments(conn)
     _migrate_learning_cards(conn)
+    _migrate_finance(conn)
     body_created = "body_metrics" not in before_tables
     training_created = "training_sessions" not in before_tables
     habits_created = "habit_logs" not in before_tables
@@ -408,6 +430,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     app_usage_created = "app_usage" not in before_tables
     experiments_created = "experiments" not in before_tables
     learning_cards_created = "learning_cards" not in before_tables
+    finance_created = "fin_transactions" not in before_tables
     _create_indexes(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     if verbose:
@@ -442,6 +465,8 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             print("  experiments: 新建行为实验表（v17）")
         if learning_cards_created:
             print("  learning_cards/card_reviews: 新建卡片间隔重复表（v19）")
+        if finance_created:
+            print("  fin_transactions/...: 新建个人财务四表（v20）")
     return {
         "version_before": version_before,
         "version_after": SCHEMA_VERSION,
@@ -459,6 +484,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
         "app_usage_created": app_usage_created,
         "experiments_created": experiments_created,
         "learning_cards_created": learning_cards_created,
+        "finance_created": finance_created,
     }
 
 

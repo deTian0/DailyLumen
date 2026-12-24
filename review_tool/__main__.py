@@ -130,6 +130,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "month": (
         _month,
         "month [YYYYMM] [--json] [--write] [--force] [--check] [--deep] [--polish]"),
+    "finance": (
+        _lazy(".reports.finance"),
+        "finance import|monthly|snapshot|budget …"),
     "ai-context": (_lazy(".reports.ai_review"), "ai-context [YYYY-MM-DD]"),
     "llm-review": (
         _lazy(".reports.llm_review"),
@@ -295,7 +298,7 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "import", "promise-draft", "three-things-draft", "improve-draft", "mirror",
     )),
     ("复盘与分析", (
-        "week", "week-done", "month", "review-quarter", "review-year",
+        "week", "week-done", "month", "finance", "review-quarter", "review-year",
         "ai-context", "body", "coach", "habits", "nutrition", "promises",
         "tutor", "fuse", "stats", "chart", "correlate", "search", "themes",
     )),

@@ -54,6 +54,7 @@ MIGRATIONS: tuple[MigrationSpec, ...] = (
     MigrationSpec(17, "017_experiments", "新增 experiments 行为实验表"),
     MigrationSpec(18, "018_sleep_efficiency_regularity", "daily_reviews 新增 sleep_efficiency_pct / bedtime_dev_min"),
     MigrationSpec(19, "019_learning_cards", "新增 learning_cards / card_reviews 卡片间隔重复表"),
+    MigrationSpec(20, "020_finance_tables", "新增 fin_transactions / fin_balance_snapshots / fin_budgets / fin_txn_overrides 财务表"),
 )
 
 

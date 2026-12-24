@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
@@ -92,6 +92,9 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_lc_due ON learning_cards(due_date)",
     "CREATE INDEX IF NOT EXISTS idx_lc_path ON learning_cards(path_key)",
     "CREATE INDEX IF NOT EXISTS idx_cr_card ON card_reviews(card_key)",
+    "CREATE INDEX IF NOT EXISTS ix_fin_txn_month ON fin_transactions(month, txn_type)",
+    "CREATE INDEX IF NOT EXISTS ix_fin_txn_date ON fin_transactions(date)",
+    "CREATE INDEX IF NOT EXISTS ix_fin_txn_cat ON fin_transactions(month, cat1, cat2)",
 ]
 
 # 体征表（v5）：与 schema.sql 对齐；迁移路径在 schema 未跑时也能建表
@@ -424,4 +427,76 @@ LEARNING_CARDS_COLUMNS = [
 ]
 CARD_REVIEWS_COLUMNS = [
     "id", "card_key", "reviewed_at", "rating", "prev_stage", "next_stage",
+]
+
+# --- v20：个人财务模块（fin_transactions / overrides / snapshots / budgets）---
+_FIN_TRANSACTIONS_DDL = """
+CREATE TABLE IF NOT EXISTS fin_transactions (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    txn_hash         TEXT UNIQUE NOT NULL,
+    source           TEXT NOT NULL DEFAULT 'suishouji',
+    txn_type         TEXT NOT NULL CHECK (txn_type IN (
+                         'expense', 'income', 'refund', 'transfer', 'balance_adj', 'debt_adj'
+                     )),
+    occurred_at      TEXT NOT NULL,
+    date             TEXT NOT NULL,
+    month            TEXT NOT NULL,
+    hour             INTEGER,
+    cat1             TEXT NOT NULL DEFAULT '',
+    cat2             TEXT NOT NULL DEFAULT '',
+    account          TEXT NOT NULL DEFAULT '',
+    account_to       TEXT NOT NULL DEFAULT '',
+    currency         TEXT NOT NULL DEFAULT 'CNY',
+    amount           REAL NOT NULL,
+    merchant         TEXT NOT NULL DEFAULT '',
+    project          TEXT NOT NULL DEFAULT '',
+    recorder         TEXT NOT NULL DEFAULT '',
+    note             TEXT NOT NULL DEFAULT '',
+    counts_in_spend  INTEGER NOT NULL DEFAULT 1,
+    counts_in_income INTEGER NOT NULL DEFAULT 0,
+    import_id        INTEGER,
+    created_at       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+)
+"""
+
+_FIN_TXN_OVERRIDES_DDL = """
+CREATE TABLE IF NOT EXISTS fin_txn_overrides (
+    txn_hash   TEXT PRIMARY KEY,
+    cat1       TEXT,
+    cat2       TEXT,
+    tag        TEXT NOT NULL DEFAULT '',
+    note_extra TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+)
+"""
+
+_FIN_BALANCE_SNAPSHOTS_DDL = """
+CREATE TABLE IF NOT EXISTS fin_balance_snapshots (
+    month      TEXT NOT NULL,
+    account    TEXT NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('asset', 'debt')),
+    currency   TEXT NOT NULL DEFAULT 'CNY',
+    balance    REAL NOT NULL,
+    cny_amount REAL NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (month, account)
+)
+"""
+
+_FIN_BUDGETS_DDL = """
+CREATE TABLE IF NOT EXISTS fin_budgets (
+    month      TEXT NOT NULL,
+    cat1       TEXT NOT NULL,
+    amount     REAL NOT NULL CHECK (amount >= 0),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (month, cat1)
+)
+"""
+
+FIN_TXN_COLUMNS = [
+    "txn_hash", "source", "txn_type", "occurred_at", "date", "month", "hour",
+    "cat1", "cat2", "account", "account_to", "currency", "amount",
+    "merchant", "project", "recorder", "note",
+    "counts_in_spend", "counts_in_income", "import_id",
 ]

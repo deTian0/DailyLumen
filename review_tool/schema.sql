@@ -352,3 +352,61 @@ CREATE TABLE IF NOT EXISTS card_reviews (
     prev_stage   INTEGER NOT NULL,
     next_stage   INTEGER NOT NULL
 );
+
+-- 个人财务模块（v20）：流水主表、人工覆盖标注、月末余额快照、分类预算
+-- 索引由 db.py 统一创建。
+CREATE TABLE IF NOT EXISTS fin_transactions (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    txn_hash         TEXT UNIQUE NOT NULL,
+    source           TEXT NOT NULL DEFAULT 'suishouji',
+    txn_type         TEXT NOT NULL CHECK (txn_type IN (
+                         'expense', 'income', 'refund', 'transfer', 'balance_adj', 'debt_adj'
+                     )),
+    occurred_at      TEXT NOT NULL,
+    date             TEXT NOT NULL,
+    month            TEXT NOT NULL,
+    hour             INTEGER,
+    cat1             TEXT NOT NULL DEFAULT '',
+    cat2             TEXT NOT NULL DEFAULT '',
+    account          TEXT NOT NULL DEFAULT '',
+    account_to       TEXT NOT NULL DEFAULT '',
+    currency         TEXT NOT NULL DEFAULT 'CNY',
+    amount           REAL NOT NULL,
+    merchant         TEXT NOT NULL DEFAULT '',
+    project          TEXT NOT NULL DEFAULT '',
+    recorder         TEXT NOT NULL DEFAULT '',
+    note             TEXT NOT NULL DEFAULT '',
+    counts_in_spend  INTEGER NOT NULL DEFAULT 1,
+    counts_in_income INTEGER NOT NULL DEFAULT 0,
+    import_id        INTEGER,
+    created_at       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS fin_txn_overrides (
+    txn_hash   TEXT PRIMARY KEY,
+    cat1       TEXT,
+    cat2       TEXT,
+    tag        TEXT NOT NULL DEFAULT '',
+    note_extra TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS fin_balance_snapshots (
+    month      TEXT NOT NULL,
+    account    TEXT NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('asset', 'debt')),
+    currency   TEXT NOT NULL DEFAULT 'CNY',
+    balance    REAL NOT NULL,
+    cny_amount REAL NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (month, account)
+);
+
+CREATE TABLE IF NOT EXISTS fin_budgets (
+    month      TEXT NOT NULL,
+    cat1       TEXT NOT NULL,
+    amount     REAL NOT NULL CHECK (amount >= 0),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (month, cat1)
+);
