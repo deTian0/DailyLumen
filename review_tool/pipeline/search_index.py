@@ -4,9 +4,31 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..config import GENERATED_DIR, SEARCH_DB_PATH
+from ..config import GENERATED_DIR, LOCAL_DIR, SEARCH_DB_PATH
 from ..storage import search_index as si
 from ..storage.db import get_conn, open_search_db
+
+
+def iter_weread_note_docs(notes_dir: str | None = None) -> list[dict[str, Any]]:
+    """扫描 ``local/微信读书笔记/*.md``，作为 ``source_type='weread_note'`` 纳入检索。"""
+    root = Path(notes_dir or (Path(LOCAL_DIR) / "微信读书笔记"))
+    if not root.is_dir():
+        return []
+    docs: list[dict[str, Any]] = []
+    for p in sorted(root.glob("*.md")):
+        try:
+            text = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        title = next((ln[2:].strip() for ln in text.splitlines() if ln.startswith("# ")), p.stem)
+        docs.append({
+            "date": "",
+            "path": str(p),
+            "source_type": "weread_note",
+            "title": title,
+            "body": text,
+        })
+    return docs
 
 
 def iter_review_docs(
@@ -31,6 +53,7 @@ def iter_review_docs(
                 by_date[day] = {
                     "date": day,
                     "path": str(p),
+                    "source_type": "review",
                     "title": title,
                     "body": text,
                 }
@@ -52,6 +75,7 @@ def iter_review_docs(
                     by_date[day] = {
                         "date": day,
                         "path": str(r[2] or ""),
+                        "source_type": "review",
                         "title": day,
                         "body": str(r[1]),
                     }
@@ -64,16 +88,24 @@ def rebuild_search_index(
     *,
     search_db_path: str | None = None,
     reviews_dir: str | None = None,
+    notes_dir: str | None = None,
     db_path: str | None = None,
 ) -> dict[str, Any]:
-    docs = iter_review_docs(reviews_dir=reviews_dir, db_path=db_path)
+    review_docs = iter_review_docs(reviews_dir=reviews_dir, db_path=db_path)
+    note_docs = iter_weread_note_docs(notes_dir=notes_dir)
+    docs = [*review_docs, *note_docs]
     path = search_db_path or SEARCH_DB_PATH
     conn = open_search_db(path)
     try:
         si.clear_index(conn)
         n = si.upsert_docs(conn, docs)
         conn.commit()
-        return {"path": path, "docs": n}
+        return {
+            "path": path,
+            "docs": n,
+            "reviews": len(review_docs),
+            "weread_notes": len(note_docs),
+        }
     finally:
         conn.close()
 
