@@ -113,13 +113,14 @@ class TestParseTable(unittest.TestCase):
         self.assertEqual(items[0]["note"], "早餐合计 240")
 
     def test_unicode_minus_in_exercise_kcal(self):
-        """「−969」用的是 U+2212，须保留负号，不能入库成正热量。"""
+        """「−969」用 U+2212；nutrition_items.kcal 有 >=0 CHECK，取数值非负入库，靠备注标「消耗」。"""
         body = (
             "| 餐次 | 食物 | 记录 kcal | 备注 |\n"
             "|------|------|-----------|------|\n"
             "| 运动 | 走路（健身运动） | −969 | 消耗 |\n"
         )
-        self.assertEqual(parse_table(body)[0]["kcal"], -969.0)
+        self.assertEqual(parse_table(body)[0]["kcal"], 969.0)
+        self.assertEqual(parse_table(body)[0]["note"], "消耗")
 
     def test_macro_columns_optional(self):
         body = (
