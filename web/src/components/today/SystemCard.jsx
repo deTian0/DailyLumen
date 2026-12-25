@@ -33,10 +33,10 @@ export function SystemCard({ health }) {
           ))}
           <div>
             <dt>AI 一键功能</dt>
-            <dd>
+            <dd title={health.ai_enabled ? '可用' : '不可用（需 deepseek 模式且集成开启）'}>
               <StatusMark
                 tone={health.ai_enabled ? 'ok' : 'muted'}
-                label={health.ai_enabled ? '可用' : '不可用（需 deepseek 模式且集成开启）'}
+                label={health.ai_enabled ? '可用' : '不可用（需 DeepSeek 模式）'}
               />
             </dd>
           </div>

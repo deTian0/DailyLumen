@@ -49,7 +49,11 @@ export default function Today({ toast, health }) {
     [],
     { cacheKey: `today:${day}`, ttlMs: 30_000 },
   )
-  const doctor = useAsync((signal) => api.doctor({ signal }), [])
+  const doctor = useAsync(
+    (signal) => api.doctor({ signal }),
+    [],
+    { cacheKey: 'doctor', ttlMs: 120_000 },
+  )
   const trainingDay = useAsync(
     (signal) => api.trainingDay(undefined, { signal }),
     [],
@@ -64,7 +68,11 @@ export default function Today({ toast, health }) {
     (signal) => api.wereadDailyHighlight({ date: day, seed: hlSeed }, { signal }),
     [day, hlSeed],
   )
-  const evening = useAsync((signal) => api.steward('evening', {}, { signal }), [])
+  const evening = useAsync(
+    (signal) => api.steward('evening', {}, { signal }),
+    [],
+    { cacheKey: `evening:${day}`, ttlMs: 120_000 },
+  )
   const experiments = useAsync(
     (signal) => api.experiments(undefined, { signal }),
     [],

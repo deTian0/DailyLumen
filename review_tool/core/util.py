@@ -64,11 +64,15 @@ def minutes_to_clock(minutes) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
+def _normalize_minus(v: object) -> str:
+    return str(v).replace("\u2212", "-").replace("\u2013", "-")
+
+
 def to_int(v) -> int | None:
     """从任意文本里取出第一个整数；取不到返回 None。"""
     if v is None or str(v).strip() == "":
         return None
-    m = re.search(r"-?\d+", str(v))
+    m = re.search(r"-?\d+", _normalize_minus(v))
     return int(m.group()) if m else None
 
 
@@ -76,7 +80,7 @@ def to_float(v) -> float | None:
     """从任意文本里取出第一个数值（可含小数）；取不到返回 None。"""
     if v is None or str(v).strip() == "":
         return None
-    m = re.search(r"-?\d+(?:\.\d+)?", str(v))
+    m = re.search(r"-?\d+(?:\.\d+)?", _normalize_minus(v))
     return float(m.group()) if m else None
 
 

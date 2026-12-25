@@ -48,6 +48,7 @@ const TABS = [
   { id: 'correlate', group: '草稿与关联', label: '跨维关联', load: (s) => api.life('correlate', {}, { signal: s }) },
   { id: 'drafts', group: '草稿与关联', label: '候选草稿', cli: 'promise-draft / three-things-draft / improve-draft', load: () => Promise.resolve({ data: null, text: '' }) },
 ]
+const PRIMARY_TAB_IDS = new Set(['morning', 'evening', 'coach', 'habits', 'promises'])
 const TAB_GROUPS = ['每日指引', '身体与训练', '复盘督导', '草稿与关联']
 
 const n = (v, unit = '') => (v === null || v === undefined ? '—' : `${v}${unit}`)
@@ -225,29 +226,56 @@ export default function Life({ toast, health }) {
           }
         }}
       >
-        {TAB_GROUPS.map((gName) => (
-          <div key={gName} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginRight: 8 }}>
-            <span className="muted" style={{ fontSize: 11, fontWeight: 600, marginRight: 2 }}>{gName}</span>
-            {TABS.filter((t) => t.group === gName).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`ltab-${t.id}`}
-                tabIndex={tab === t.id ? 0 : -1}
-                aria-selected={tab === t.id}
-                aria-controls="lpanel"
-                className={`tab ${tab === t.id ? 'active' : ''}`}
-                onClick={() => {
-                  setTab(t.id)
-                  window.history.replaceState(null, '', `#/life?tab=${t.id}`)
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+        {TABS.filter((t) => PRIMARY_TAB_IDS.has(t.id) || t.id === tab).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`ltab-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            aria-selected={tab === t.id}
+            aria-controls="lpanel"
+            className={`tab ${tab === t.id ? 'active' : ''}`}
+            onClick={() => {
+              setTab(t.id)
+              window.history.replaceState(null, '', `#/life?tab=${t.id}`)
+            }}
+          >
+            {t.label}
+          </button>
         ))}
+        <select
+          aria-label="更多生活管家视图"
+          value={PRIMARY_TAB_IDS.has(tab) ? '' : tab}
+          onChange={(e) => {
+            const id = e.target.value
+            if (!id) return
+            setTab(id)
+            window.history.replaceState(null, '', `#/life?tab=${id}`)
+          }}
+          style={{
+            fontSize: 13,
+            padding: '6px 10px',
+            borderRadius: 999,
+            border: '1px solid var(--border)',
+            background: 'var(--surface)',
+            color: 'var(--text)',
+            cursor: 'pointer',
+          }}
+        >
+          <option value="">更多视图 ▾</option>
+          {TAB_GROUPS.map((gName) => {
+            const opts = TABS.filter((t) => t.group === gName && !PRIMARY_TAB_IDS.has(t.id))
+            if (!opts.length) return null
+            return (
+              <optgroup key={gName} label={gName}>
+                {opts.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </optgroup>
+            )
+          })}
+        </select>
       </div>
       {cur.supportsDate && (
         <div className="picker" style={{ marginBottom: 12 }}>

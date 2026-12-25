@@ -73,12 +73,17 @@ def map_clickup_error(e: Exception, *, action: str = "ClickUp 请求") -> QueryE
     return QueryError(502, "upstream_error", f"{action}失败")
 
 
+_WEB_CLICKUP_TIMEOUT_S = 8.0
+
+
 def _collect(day: str, *, fetch=None, env=None) -> tuple[list[dict], str | None]:
     """调 ``pipeline.clickup.collect``；网络 / 认证错误映射为结构化错误。"""
     from ..pipeline import clickup as cu
 
     key, team = _creds(env)
     try:
+        if fetch is None:
+            return cu.collect(day, key=key, timeout=_WEB_CLICKUP_TIMEOUT_S), team
         return cu.collect(day, key=key, fetch=fetch), team
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
         raise map_clickup_error(e) from e

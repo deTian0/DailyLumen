@@ -102,7 +102,7 @@ export default function FinanceOverview({ summary, cross, trend = [], onSelectMo
 
   return (
     <div style={{ display: 'grid', gap: 'var(--sp-4, 16px)' }}>
-      <div className="stats-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+      <div className="stats-row finance-kpi-grid">
         <Stat label="总收入" value={fmtCny(summary.income_total)} sub={incSub} tone="ok" />
         <Stat label="总支出" value={fmtCny(summary.expense_total)} sub={expSub} tone={summary.budget_total_used_pct > 100 ? 'crit' : undefined} />
         <Stat label="净结余 / 储蓄率" value={fmtCny(summary.net_saving)} sub={`储蓄率 ${srText}`} tone={summary.net_saving >= 0 ? 'ok' : 'warn'} />

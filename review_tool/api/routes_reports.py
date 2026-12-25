@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import os
+import threading
 from typing import Any
 from urllib.parse import quote
 
@@ -16,7 +18,50 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
+from ..config import DB_PATH, INPUT_DIR
 from . import queries as q
+
+_CACHE_LOCK = threading.Lock()
+_CACHE: dict[tuple[Any, ...], Any] = {}
+_CACHE_MAX = 48
+
+
+def _db_sig(db_path: str | None) -> tuple[str, int, int]:
+    p = os.path.realpath(db_path or DB_PATH)
+    try:
+        st = os.stat(p)
+        return (p, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (p, 0, 0)
+
+
+def _dir_md_sig(input_dir: str | None) -> tuple[str, int, int]:
+    d = os.path.realpath(input_dir or INPUT_DIR)
+    cnt = 0
+    max_ns = 0
+    try:
+        with os.scandir(d) as it:
+            for entry in it:
+                if entry.name.endswith(".md") and entry.is_file():
+                    cnt += 1
+                    ns = entry.stat().st_mtime_ns
+                    if ns > max_ns:
+                        max_ns = ns
+    except OSError:
+        pass
+    return (d, cnt, max_ns)
+
+
+def _cached_read(key: tuple[Any, ...], loader: Any) -> Any:
+    with _CACHE_LOCK:
+        if key in _CACHE:
+            return _CACHE[key]
+    val = loader()
+    with _CACHE_LOCK:
+        if len(_CACHE) >= _CACHE_MAX:
+            _CACHE.clear()
+        _CACHE[key] = val
+    return val
 
 
 class WeekRef(BaseModel):
@@ -189,8 +234,13 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
 
     @router.get("/doctor", response_model=DoctorOut)
     def get_doctor() -> dict[str, Any]:
-        with q.readonly(db_path) as conn:
-            return q.doctor(conn, input_dir=input_dir)
+        key = ("doctor", _db_sig(db_path), _dir_md_sig(input_dir))
+
+        def _load() -> dict[str, Any]:
+            with q.readonly(db_path) as conn:
+                return q.doctor(conn, input_dir=input_dir)
+
+        return _cached_read(key, _load)
 
     @router.get("/fuse", response_model=FuseOut)
     def get_fuse(month: int | None = Query(default=None)) -> dict[str, Any]:
@@ -209,8 +259,13 @@ def build_router(*, db_path: str | None = None, input_dir: str | None = None) ->
     ) -> dict[str, Any]:
         from ..reports.levers import collect_levers
 
-        with q.readonly(db_path) as conn:
-            return collect_levers(conn, target=target, days=days)
+        key = ("levers", _db_sig(db_path), target, days)
+
+        def _load() -> dict[str, Any]:
+            with q.readonly(db_path) as conn:
+                return collect_levers(conn, target=target, days=days)
+
+        return _cached_read(key, _load)
 
     @router.get("/search")
     def get_search(

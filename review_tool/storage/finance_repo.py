@@ -684,8 +684,8 @@ _DIET_DRINK_SNACK_KW = ("饮品", "咖啡", "奶茶", "饮料", "水果", "零�
 
 
 def _normalize_sub_name(merchant: str, note: str, cat2: str) -> str:
-    """把同一订阅/会员的多笔流水归并到易读名称。"""
-    raw = (merchant or note or cat2 or "未知订阅").strip()
+    """把同一订阅/会员的多笔流水归并到易读名称（清洗内嵌换行，防打断 Markdown 列表）。"""
+    raw = re.sub(r"\s+", " ", (merchant or note or cat2 or "未知订阅")).strip()
     # 去掉日期/订单号类尾巴，保持短名
     cleaned = re.sub(r"[\s\-_/]*\d{4,}[^\s]*", "", raw).strip()
     if len(cleaned) > 28:
@@ -1015,8 +1015,8 @@ def compute_diet_cost_health(
 
     def _group_stats(group: list[tuple[str, float]]) -> dict[str, Any]:
         spends = [s for _, s in group]
-        kcals = [float(diet_by_date[d][0]) for d, _ in group if diet_by_date[d][0] is not None]
-        prots = [float(diet_by_date[d][1]) for d, _ in group if diet_by_date[d][1] is not None]
+        kcals = [float(k) for d, _ in group if (k := diet_by_date[d][0]) is not None]
+        prots = [float(p) for d, _ in group if (p := diet_by_date[d][1]) is not None]
         hit_rate = None
         if protein_target and prots:
             hits = sum(1 for p in prots if p >= protein_target)

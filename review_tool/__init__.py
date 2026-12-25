@@ -7,8 +7,9 @@
     from review_tool import parse_text, compute_scores, init_db, upsert
     from review_tool import ingest_all, report_month
 
-命令行入口（56 子命令，详见 ``python -m review_tool -h``）:
+命令行入口（59 子命令，详见 ``python -m review_tool -h``）:
     new-day / ingest / week / week-done / month / finance / review-quarter / review-year / ai-context /
+    levers / persona / weread-notes /
     llm-review / llm-vision / llm-day / llm-finalize / inbox-archive /
     import / import-history / clickup / clickup-push / clickup-habit / clickup-task / clickup-pull / clickup-done / clickup-fillin /
     keepstrong / doctor / day-help / quick-entry / remind / finalize / body / coach / habits / daily-pull /
@@ -30,7 +31,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-__version__ = "1.112.0"
+__version__ = "1.112.1"
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     # config
