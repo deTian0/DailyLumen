@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import datetime
+import json
+import os
 import threading
 import urllib.error
 from typing import Any
@@ -149,13 +151,41 @@ def integration_errors() -> dict[str, Any]:
 
 
 class TodayCache:
-    """进程内「上次成功的今日数据」：刷新失败时保留旧数据（FR-B2），带容量上限。"""
+    """进程内（+ 可选磁盘）最近成功的今日数据：刷新失败时回退，或支持首屏秒开。"""
 
     MAX_ENTRIES = 32
 
-    def __init__(self) -> None:
+    def __init__(self, persist_path: str | None = None) -> None:
         self._lock = threading.Lock()
         self._data: dict[str, dict[str, Any]] = {}
+        self._persist_path = persist_path
+        if persist_path:
+            self._load_disk()
+
+    def _load_disk(self) -> None:
+        if not self._persist_path or not os.path.isfile(self._persist_path):
+            return
+        try:
+            with open(self._persist_path, encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                for k, v in raw.items():
+                    if isinstance(k, str) and isinstance(v, dict):
+                        self._data[k] = v
+        except (OSError, ValueError):
+            pass
+
+    def _save_disk(self) -> None:
+        if not self._persist_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self._persist_path), exist_ok=True)
+            tmp = self._persist_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, ensure_ascii=False)
+            os.replace(tmp, self._persist_path)
+        except OSError:
+            pass
 
     def get(self, day: str) -> dict[str, Any] | None:
         with self._lock:
@@ -167,3 +197,4 @@ class TodayCache:
                 oldest = next(iter(self._data))
                 self._data.pop(oldest, None)
             self._data[day] = value
+            self._save_disk()

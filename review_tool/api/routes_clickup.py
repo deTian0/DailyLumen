@@ -104,8 +104,13 @@ class LastErrorOut(BaseModel):
 
 def build_router(*, fetch=None, env=None, db_path: str | None = None,
                  cache: cq.TodayCache | None = None) -> APIRouter:
+    import os
+
+    from ..config import LOCAL_DIR
+
     router = APIRouter(prefix="/api", tags=["clickup"])
-    today_cache = cache or cq.TodayCache()
+    persist = os.path.join(LOCAL_DIR, ".cache", "today_clickup.json") if (cache is None and fetch is None) else None
+    today_cache = cache or cq.TodayCache(persist_path=persist)
 
     def _today_with_fallback(date: str | None) -> dict[str, Any]:
         try:
@@ -123,8 +128,15 @@ def build_router(*, fetch=None, env=None, db_path: str | None = None,
         return data
 
     @router.get("/today", response_model=TodayOut)
-    def get_today(date: str | None = Query(default=None, description="YYYY-MM-DD，省略为今天")) -> dict[str, Any]:
+    def get_today(
+        date: str | None = Query(default=None, description="YYYY-MM-DD，省略为今天"),
+        prefer_cache: bool = Query(default=False, description="优先返回本地缓存，避免首屏阻塞"),
+    ) -> dict[str, Any]:
         """今日待办 / 已办（FR-C1 / FR-C2）。上游失败时回退上次成功结果并标 stale。"""
+        if prefer_cache:
+            cached = today_cache.get(date or cq._today())
+            if cached is not None:
+                return cached
         return _today_with_fallback(date)
 
     @router.post("/today/refresh", response_model=TodayOut)

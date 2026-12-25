@@ -45,10 +45,26 @@ export default function Today({ toast, health }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const today = useAsync(
-    (signal) => api.today(undefined, { signal }),
+    (signal) => api.today(undefined, { signal, preferCache: true }),
     [],
     { cacheKey: `today:${day}`, ttlMs: 30_000 },
   )
+  // 首屏拿到缓存后后台静默刷新一次最新 ClickUp，不阻塞界面也不弹错误
+  useEffect(() => {
+    if (!today.data) return undefined
+    let alive = true
+    const ctrl = new AbortController()
+    api.refreshToday(undefined, { signal: ctrl.signal }).then(
+      (fresh) => {
+        if (alive && fresh && !fresh.stale) setOverride(fresh)
+      },
+      () => {},
+    )
+    return () => {
+      alive = false
+      ctrl.abort()
+    }
+  }, [today.data?.fetched_at])
   const doctor = useAsync(
     (signal) => api.doctor({ signal }),
     [],

@@ -49,6 +49,7 @@ from ..storage.finance_repo import (
     upsert_override,
 )
 from .queries import QueryError, readonly
+from .read_cache import cached_read, db_sig
 
 _PREVIEW_TTL_S = 600.0
 _PREVIEW_MAX = 8
@@ -137,72 +138,98 @@ def build_router(
 
     @router.get("/months")
     def get_months() -> dict[str, Any]:
-        with readonly(target_db) as conn:
-            months = list_available_months(conn)
-            imports = list_finance_imports(conn, limit=12)
-        return {
-            "months": months,
-            "latest": months[0] if months else None,
-            "imports": imports,
-        }
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                months = list_available_months(conn)
+                imports = list_finance_imports(conn, limit=12)
+            return {
+                "months": months,
+                "latest": months[0] if months else None,
+                "imports": imports,
+            }
+
+        return cached_read(("fin_months", db_sig(target_db)), _load)
 
     @router.get("/monthly")
     def get_monthly(month: str | None = None) -> dict[str, Any]:
-        with readonly(target_db) as conn:
-            target = month.strip() if month else latest_transaction_month(conn)
-            if not target:
-                return {"month": None, "summary": None, "cross": None, "markdown": ""}
-            summary = compute_monthly_summary(conn, target)
-            cross = compute_cross_insights(conn, target)
-        return {
-            "month": target,
-            "summary": summary,
-            "cross": cross,
-            "markdown": render_monthly_markdown(summary, cross),
-        }
+        m_key = month.strip() if month else ""
+
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                target = m_key or latest_transaction_month(conn)
+                if not target:
+                    return {"month": None, "summary": None, "cross": None, "markdown": ""}
+                summary = compute_monthly_summary(conn, target)
+                cross = compute_cross_insights(conn, target)
+            return {
+                "month": target,
+                "summary": summary,
+                "cross": cross,
+                "markdown": render_monthly_markdown(summary, cross),
+            }
+
+        return cached_read(("fin_monthly", db_sig(target_db), m_key), _load)
 
     @router.get("/coach-prompt")
     def get_coach_prompt(month: str | None = None) -> dict[str, Any]:
         from ..reports.finance import build_monthly_coach_context
 
-        with readonly(target_db) as conn:
-            target = month.strip() if month else latest_transaction_month(conn)
-            if not target:
-                return {"month": None, "markdown": ""}
-            md = build_monthly_coach_context(conn, target)
-        return {"month": target, "markdown": md}
+        m_key = month.strip() if month else ""
+
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                target = m_key or latest_transaction_month(conn)
+                if not target:
+                    return {"month": None, "markdown": ""}
+                md = build_monthly_coach_context(conn, target)
+            return {"month": target, "markdown": md}
+
+        return cached_read(("fin_coach", db_sig(target_db), m_key), _load)
 
     @router.get("/trend")
     def get_trend(
         months: int = Query(12, ge=1, le=36),
         end_month: str | None = None,
     ) -> dict[str, Any]:
-        with readonly(target_db) as conn:
-            items = compute_monthly_trend(conn, months=months, end_month=end_month)
-        return {"items": items}
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                items = compute_monthly_trend(conn, months=months, end_month=end_month)
+            return {"items": items}
+
+        return cached_read(("fin_trend", db_sig(target_db), months, end_month or ""), _load)
 
     @router.get("/year")
     def get_year(year: int | None = Query(default=None, ge=2000, le=2100)) -> dict[str, Any]:
-        with readonly(target_db) as conn:
-            years = list_available_years(conn)
-            target_year = year if year is not None else (years[0] if years else 2026)
-            data = compute_annual_summary(conn, target_year)
-            data["available_years"] = years
-        return data
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                years = list_available_years(conn)
+                target_year = year if year is not None else (years[0] if years else 2026)
+                data = compute_annual_summary(conn, target_year)
+                data["available_years"] = years
+            return data
+
+        return cached_read(("fin_year", db_sig(target_db), year), _load)
 
     @router.get("/networth")
     def get_networth(
         months: int = Query(12, ge=1, le=60),
         target_months: int = Query(6, ge=1, le=36),
     ) -> dict[str, Any]:
-        with readonly(target_db) as conn:
-            return compute_networth_series(conn, months=months, target_months=target_months)
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                return compute_networth_series(conn, months=months, target_months=target_months)
+
+        return cached_read(("fin_networth", db_sig(target_db), months, target_months), _load)
 
     @router.get("/diet")
     def get_diet(months: int = Query(3, ge=1, le=24)) -> dict[str, Any]:
         protein_target = PROFILE.get("macro_targets", {}).get("protein_g")
-        with readonly(target_db) as conn:
-            return compute_diet_cost_health(conn, months=months, protein_target=protein_target)
+
+        def _load() -> dict[str, Any]:
+            with readonly(target_db) as conn:
+                return compute_diet_cost_health(conn, months=months, protein_target=protein_target)
+
+        return cached_read(("fin_diet", db_sig(target_db), months, protein_target), _load)
 
     @router.get("/transactions")
     def get_transactions(

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { hashQuery } from '../lib/route'
-import { useAsync } from '../lib/useAsync'
+import { invalidateAsyncCache, useAsync } from '../lib/useAsync'
 import { Markdown } from '../lib/markdown'
 import { Card, CopyButton, Empty, ErrorBox, Loading } from '../components/Common.jsx'
 import FinanceOverview from '../components/finance/FinanceOverview.jsx'
@@ -36,25 +36,36 @@ export default function Finance({ toast, health }) {
     }
   }, [tab])
 
-  const monthsState = useAsync((signal) => api.financeMonths({ signal }), [])
+  const monthsState = useAsync(
+    (signal) => api.financeMonths({ signal }),
+    [],
+    { cacheKey: 'fin:months', ttlMs: 60_000 },
+  )
   const months = monthsState.data?.months || []
   const activeMonth = month || monthsState.data?.latest || ''
 
   const monthlyState = useAsync(
     (signal) => (activeMonth ? api.financeMonthly(activeMonth, { signal }) : Promise.resolve({ month: null, summary: null, cross: null, markdown: '' })),
     [activeMonth],
+    { cacheKey: activeMonth ? `fin:monthly:${activeMonth}` : undefined, ttlMs: 60_000 },
   )
   const coachState = useAsync(
     (signal) => (activeMonth && tab === 'markdown' ? api.financeCoachPrompt(activeMonth, { signal }) : Promise.resolve(null)),
     [activeMonth, tab],
+    { cacheKey: activeMonth && tab === 'markdown' ? `fin:coach:${activeMonth}` : undefined, ttlMs: 60_000 },
   )
-  const trendState = useAsync((signal) => api.financeTrend({ months: 12 }, { signal }), [])
+  const trendState = useAsync(
+    (signal) => api.financeTrend({ months: 12 }, { signal }),
+    [],
+    { cacheKey: 'fin:trend:12', ttlMs: 60_000 },
+  )
 
   function selectTab(id) {
     setTab(id)
   }
 
   function refreshAll() {
+    invalidateAsyncCache('fin:')
     monthsState.reload(true)
     monthlyState.reload(true)
     trendState.reload(true)

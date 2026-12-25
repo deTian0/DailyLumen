@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import Finance from './Finance'
+import { invalidateAsyncCache } from '../lib/useAsync'
 
 const mockApi = vi.hoisted(() => ({
   financeMonths: vi.fn(),
@@ -75,6 +76,7 @@ const sampleMonthly = {
 }
 
 beforeEach(() => {
+  invalidateAsyncCache()
   vi.clearAllMocks()
   window.location.hash = '#/finance'
   mockApi.financeTrend.mockResolvedValue({ items: [{ month: '2026-12', income: 10000, expense: 6000, saving_rate: 40 }] })

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from . import life_queries as lq
 from .queries import readonly
+from .read_cache import cached_read, db_sig
 
 
 class DomainOut(BaseModel):
@@ -165,8 +166,11 @@ def build_router(*, db_path: str | None = None, paths_dir: str | None = None) ->
     @router.get("/steward/{slot}", response_model=DomainOut)
     def get_steward(slot: str, date: str | None = D,
                     year: int | None = Query(default=None), week: int | None = Query(default=None)) -> dict[str, Any]:
-        with readonly(db_path) as conn:
-            return lq.steward(conn, slot, as_of=date, year=year, week=week)
+        def _load() -> dict[str, Any]:
+            with readonly(db_path) as conn:
+                return lq.steward(conn, slot, as_of=date, year=year, week=week)
+
+        return cached_read(("steward", db_sig(db_path), slot, date or "", year, week), _load)
 
     @router.get("/experiments")
     def get_experiments(date: str | None = D) -> dict[str, Any]:

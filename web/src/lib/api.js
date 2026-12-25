@@ -118,7 +118,10 @@ const qs = (params) => {
 
 export const api = {
   health: (o) => json('/api/health', o),
-  today: (date, o) => json(`/api/today${qs({ date })}`, o),
+  today: (date, o) => {
+    const { preferCache, ...rest } = o || {}
+    return json(`/api/today${qs({ date, prefer_cache: preferCache ? 1 : undefined })}`, rest)
+  },
   refreshToday: (date, o) => json(`/api/today/refresh${qs({ date })}`, { ...o, method: 'POST' }),
   done: (date, end, o) => json(`/api/clickup/done${qs({ date, end })}`, o),
   weeks: (o) => json('/api/reports/weeks', o),
