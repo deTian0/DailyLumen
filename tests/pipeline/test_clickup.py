@@ -163,6 +163,13 @@ class TestRebate(unittest.TestCase):
                  self._t("[补录 10-10] 历史事项", closed="2026-10-14T09:30")]
         self.assertEqual([t["name"] for t in cu.select_completed(tasks, DAY)], ["真完成"])
 
+    def test_select_habits_excludes_backfill_items(self):
+        """习惯补录也不得污染当日 habits --sync 快照（同 [补录 前缀口径）。"""
+        tasks = [self._t("每日复盘总结", closed="2026-10-14T18:00"),
+                 self._t("[补录 10-10] 每日复盘总结", closed="2026-10-14T09:30")]
+        hit = cu.select_habits(tasks)
+        self.assertEqual([h["name"] for h in hit], ["每日复盘总结"])
+
     def test_open_items_unaffected(self):
         """回拨只管已完成项 —— 未完成任务仍按 due 判「当日到期」。"""
         t = _task("o", "今天到期没做", due="2026-10-14T09:00", status="to do")

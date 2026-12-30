@@ -251,6 +251,9 @@ def select_habits(tasks: list[dict], *, items: list[dict] | None = None) -> list
     catalog = items if items is not None else HABITS
     out: list[dict] = []
     for t in tasks:
+        # 历史补录（API 不能回填 date_closed）带 [补录 前缀，不得计入当日习惯快照
+        if _name(t).startswith(CLICKUP_BACKFILL_PREFIX):
+            continue
         spec = resolve_habit(_name(t), items=catalog)
         if spec is None:
             continue
