@@ -144,16 +144,30 @@ def collect_phone_structure(
     top_n: int = 5,
     min_samples: int = MIN_SAMPLES,
 ) -> dict[str, Any]:
-    """完整结构包：类别占比 + Top N + 与睡眠相关 + 阅读对照（P5.4）。"""
+    """完整结构包：类别占比 + Top N + 与睡眠相关 + 阅读对照（P5.4）。
+
+    明细含 partial（如「应用使用限制」页）时只出相对排序与趋势，
+    不出总屏占比：该页按应用独立累计，合计可能大于屏幕总时长。
+    """
+    rows = au.load_app_usage(conn, start=start, end=end)
+    is_partial = any(bool(r.get("is_partial")) for r in rows)
     cats = category_share(conn, start, end)
     apps = top_apps(conn, start, end, n=top_n)
     corr = correlate_phone_vs_sleep(
         conn, start, end, min_samples=min_samples,
     )
+    if is_partial:
+        corr["disclaimer"] += " 应用明细为 partial（限制页独立累计），仅作相对趋势。"
     reading = reading_vs_learn(conn, start, end, categories=cats)
     return {
         "start": start,
         "end": end,
+        "is_partial": is_partial,
+        "caveat": (
+            "应用明细来自「应用使用限制」页或标记为 partial，"
+            "仅作相对排序与趋势，不代表当日屏幕总量拆分、不计算占比。"
+            if is_partial else None
+        ),
         "categories": cats,
         "top_apps": apps,
         "total_minutes": round(sum(c["minutes"] for c in cats), 1),
@@ -164,23 +178,32 @@ def collect_phone_structure(
 
 def render_phone_structure_md(data: dict[str, Any]) -> list[str]:
     """可嵌入周/月报的 markdown 行。"""
+    is_partial = bool(data.get("is_partial"))
     L = [
         "",
         "## 手机使用结构",
         "",
-        f"> 窗口 {data['start']} → {data['end']} · 合计 "
-        f"{data.get('total_minutes', 0)} 分钟",
+        f"> 窗口 {data['start']} → {data['end']} · 明细合计 "
+        f"{data.get('total_minutes', 0)} 分钟"
+        + ("（partial，非总屏）" if is_partial else ""),
         "",
     ]
+    if is_partial:
+        L += [f"> {data.get('caveat', '')}", ""]
     cats = data.get("categories") or []
     if not cats:
         L.append("_本窗口无 app_usage 明细。_")
         return L
-    L += ["### 类别占比", "", "| 类别 | 分钟 | 占比 |", "| --- | ---: | ---: |"]
-    for c in cats:
-        L.append(
-            f"| {c['category']} | {c['minutes']} | {c['share_pct']}% |"
-        )
+    if is_partial:
+        L += ["### 类别相对排序（非总屏占比）", "", "| 类别 | 分钟 |", "| --- | ---: |"]
+        for c in cats:
+            L.append(f"| {c['category']} | {c['minutes']} |")
+    else:
+        L += ["### 类别占比", "", "| 类别 | 分钟 | 占比 |", "| --- | ---: | ---: |"]
+        for c in cats:
+            L.append(
+                f"| {c['category']} | {c['minutes']} | {c['share_pct']}% |"
+            )
     L += ["", "### Top 应用", "", "| 应用 | 分钟 |", "| --- | ---: |"]
     for a in data.get("top_apps") or []:
         L.append(f"| {a['app_name']} | {a['minutes']} |")

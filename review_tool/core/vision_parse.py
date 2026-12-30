@@ -313,7 +313,12 @@ def parse_app_usage_rows(raw: Any) -> list[dict[str, Any]]:
         try:
             data = json.loads(s)
         except (json.JSONDecodeError, TypeError):
-            return []
+            # normalize_model_json 对 list 值会落为 Python repr；宿主 structured 路径需兼容
+            import ast
+            try:
+                data = ast.literal_eval(s)
+            except (ValueError, SyntaxError, TypeError):
+                return []
     if not isinstance(data, list):
         return []
     out: list[dict[str, Any]] = []

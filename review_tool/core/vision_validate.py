@@ -353,7 +353,8 @@ def validate_records(
             message="应用列表页通常为截至截图时刻的累计，标记 partial",
         ))
 
-    # P5.1：各应用分钟之和 ≤ 总屏幕时长（有 phone_h 时；超限 reject）
+    # P5.1：各应用分钟之和 ≤ 总屏幕时长；超限不再 reject，降级 partial 兼容「应用使用限制」页
+    # 限制页按应用活跃独立累计，与「屏幕使用时长统计」页的总屏并非同一张表的部分/整体
     if is_app_list:
         from .vision_parse import parse_app_usage_rows
 
@@ -366,11 +367,12 @@ def validate_records(
             if total_min > ph * 60.0 + 1.0:
                 findings.append(Finding(
                     field="app_usage",
-                    level=Level.REJECT,
+                    level=Level.WARN,
                     code="app_sum_exceeds_total",
                     message=(
                         f"各应用合计 {total_min:.0f} 分钟 > 屏幕总时长 "
-                        f"{ph}h（{ph * 60:.0f} 分钟），拒绝入库"
+                        f"{ph}h（{ph * 60:.0f} 分钟）；按「应用使用限制」页口径"
+                        "标记 partial：仅作相对排序与趋势，不参与占比与总屏校验"
                     ),
                 ))
         elif app_rows and ph is None:

@@ -43,9 +43,14 @@ class TestParseAppRows(unittest.TestCase):
         self.assertEqual(parse_app_usage_rows([{"app_name": "", "minutes": 1}]), [])
         self.assertEqual(parse_app_usage_rows([{"app_name": "A", "minutes": -1}]), [])
 
+    def test_python_repr_from_structured(self):
+        raw = str([{"app_name": "抖音", "minutes": 297}])
+        self.assertEqual(parse_app_usage_rows(raw), [{"app_name": "抖音", "minutes": 297.0}])
+
 
 class TestAppSumValidate(unittest.TestCase):
-    def test_sum_exceeds_rejects(self):
+    def test_sum_exceeds_is_partial_warn(self):
+        """「应用使用限制」页明细可超总屏，降级 warn + partial 而非拒绝入库。"""
         recs = [
             _r("phone_h", 1.0, unit="h"),
             _r("app_usage", '[{"app_name":"A","minutes":40},{"app_name":"B","minutes":40}]'),
@@ -55,8 +60,26 @@ class TestAppSumValidate(unittest.TestCase):
             shot_date="2026-12-11", today="2026-12-14",
             page_kind="screen_time_app_list",
         )
-        self.assertEqual(report.level, Level.REJECT)
+        self.assertEqual(report.level, Level.WARN)
         self.assertIn("app_sum_exceeds_total", report.codes())
+        self.assertIn("partial_day", report.codes())
+
+    def test_preview_sum_exceeds_can_confirm_as_partial(self):
+        structured = {
+            "phone_h": 5.38,
+            "app_usage": [{"app_name": "抖音", "minutes": 297}, {"app_name": "微信", "minutes": 134}],
+        }
+        out = build_preview(
+            StubLLMProvider(structured=structured),
+            [],
+            day="2026-12-11",
+            kind="screen-apps",
+            structured=structured,
+        )
+        self.assertTrue(out["can_confirm"])
+        self.assertEqual(out["level"], "warn")
+        self.assertIn("app_sum_exceeds_total", {f["code"] for f in out["findings"]})
+        self.assertTrue(all(r["is_partial"] for r in out["app_rows"]))
 
     def test_sum_ok_still_partial_warn(self):
         recs = [
