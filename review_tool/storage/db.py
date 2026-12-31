@@ -22,11 +22,13 @@ from ..config import BACKUP_DIR, BACKUP_KEEP_RECENT, BACKUP_KEEP_WEEKLY, DB_PATH
 from ..core.tracks import normalize_legacy_item
 from .schema_defs import (
     _ADD_COLUMNS,
+    _ADD_NUTRITION_COLUMNS,
     _ALWAYS_OVERWRITE,
     _APP_USAGE_DDL,
     _BODY_ALWAYS_OVERWRITE,
     _BODY_METRICS_DDL,
     _CARD_REVIEWS_DDL,
+    _CARDIO_RIDES_DDL,
     _CLICKUP_DONE_DDL,
     _DATA_SOURCES_DDL,
     _EXPERIMENTS_DDL,
@@ -36,12 +38,15 @@ from .schema_defs import (
     _FIN_TXN_OVERRIDES_DDL,
     _HABIT_LOGS_DDL,
     _IMPORT_LOG_DDL,
+    _INBODY_REPORTS_DDL,
     _INDEXES,
     _LEARNING_CARDS_DDL,
     _LEARNING_LOGS_DDL,
+    _MEDIA_ASSETS_DDL,
     _NUTRITION_ITEMS_DDL,
     _PROMISES_DDL,
     _REVIEW_QUEUE_DDL,
+    _SCREEN_HOURLY_DDL,
     _TRACKS_DDL,
     _TRAINING_ITEMS_DDL,
     _TRAINING_SESSIONS_DDL,
@@ -364,6 +369,27 @@ def _migrate_finance(conn: sqlite3.Connection) -> bool:
     return created
 
 
+def _migrate_media_details(conn: sqlite3.Connection) -> bool:
+    """v20 → v21：补齐 nutrition_items 新列 + 建照片资产与细粒度明细四表（幂等）。"""
+    names = _table_names(conn)
+    if "nutrition_items" in names:
+        ncols = _table_columns(conn, "nutrition_items")
+        for col_name, ddl in _ADD_NUTRITION_COLUMNS:
+            if col_name not in ncols:
+                conn.execute(ddl)
+    created = False
+    for tname, ddl in (
+        ("screen_hourly", _SCREEN_HOURLY_DDL),
+        ("cardio_rides", _CARDIO_RIDES_DDL),
+        ("inbody_reports", _INBODY_REPORTS_DDL),
+        ("media_assets", _MEDIA_ASSETS_DDL),
+    ):
+        if tname not in names:
+            conn.execute(ddl)
+            created = True
+    return created
+
+
 def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     """执行全部增量迁移（幂等）。返回本次迁移动作摘要。
 
@@ -399,6 +425,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             "experiments_created": False,
             "learning_cards_created": False,
             "finance_created": False,
+            "media_details_created": False,
         }
     _migrate_daily_reviews(conn)
     rebuilt = _migrate_exercise_src_check(conn)
@@ -418,6 +445,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     _migrate_experiments(conn)
     _migrate_learning_cards(conn)
     _migrate_finance(conn)
+    _migrate_media_details(conn)
     body_created = "body_metrics" not in before_tables
     training_created = "training_sessions" not in before_tables
     habits_created = "habit_logs" not in before_tables
@@ -431,6 +459,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
     experiments_created = "experiments" not in before_tables
     learning_cards_created = "learning_cards" not in before_tables
     finance_created = "fin_transactions" not in before_tables
+    media_details_created = "media_assets" not in before_tables
     _create_indexes(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     if verbose:
@@ -467,6 +496,8 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
             print("  learning_cards/card_reviews: 新建卡片间隔重复表（v19）")
         if finance_created:
             print("  fin_transactions/...: 新建个人财务四表（v20）")
+        if media_details_created:
+            print("  media_assets/screen_hourly/cardio_rides/inbody_reports: 新建照片资产与细粒度明细四表（v21）")
     return {
         "version_before": version_before,
         "version_after": SCHEMA_VERSION,
@@ -485,6 +516,7 @@ def migrate(conn: sqlite3.Connection, *, verbose: bool = False) -> dict:
         "experiments_created": experiments_created,
         "learning_cards_created": learning_cards_created,
         "finance_created": finance_created,
+        "media_details_created": media_details_created,
     }
 
 
@@ -1006,8 +1038,8 @@ def replace_nutrition_items(
     if accepted:
         conn.executemany(
             "INSERT INTO nutrition_items "
-            "(date, seq, meal, item, kcal, protein_g, carb_g, fat_g, note) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(date, seq, meal, item, kcal, protein_g, carb_g, fat_g, amount_text, eaten_at, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
                     date_str,
@@ -1018,6 +1050,8 @@ def replace_nutrition_items(
                     row.get("protein_g"),
                     row.get("carb_g"),
                     row.get("fat_g"),
+                    row.get("amount_text"),
+                    row.get("eaten_at"),
                     row.get("note"),
                 )
                 for seq, row in enumerate(accepted)

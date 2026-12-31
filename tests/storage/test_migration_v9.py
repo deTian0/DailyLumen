@@ -162,7 +162,7 @@ class TestMigrationV9(unittest.TestCase):
         self.assertEqual(
             cols,
             ["date", "seq", "meal", "item", "kcal",
-             "protein_g", "carb_g", "fat_g", "note"],
+             "protein_g", "carb_g", "fat_g", "amount_text", "eaten_at", "note"],
         )
         conn.close()
 

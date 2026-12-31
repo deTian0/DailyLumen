@@ -7,14 +7,14 @@
     from review_tool import parse_text, compute_scores, init_db, upsert
     from review_tool import ingest_all, report_month
 
-命令行入口（59 子命令，详见 ``python -m review_tool -h``）:
+命令行入口（60 子命令，详见 ``python -m review_tool -h``）:
     new-day / ingest / week / week-done / month / finance / review-quarter / review-year / ai-context /
     levers / persona / weread-notes /
     llm-review / llm-vision / llm-day / llm-finalize / inbox-archive /
     import / import-history / clickup / clickup-push / clickup-habit / clickup-task / clickup-pull / clickup-done / clickup-fillin /
     keepstrong / doctor / day-help / quick-entry / remind / finalize / body / coach / habits / daily-pull /
     promise-draft / three-things-draft / improve-draft / nutrition / promises /
-    tutor / path / steward / fuse / sync-docs / recompute-scores / export / mirror / stats /
+    tutor / path / steward / fuse / sync-docs / recompute-scores / export / mirror / media / stats /
     chart / correlate / search / themes / serve / backup / restore / migrate / version
 
 分层（依赖只能自上而下，由 tests/architecture/test_architecture.py 强制）:

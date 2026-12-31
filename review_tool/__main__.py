@@ -222,6 +222,9 @@ ROUTES: dict[str, tuple[Callable[[list[str]], int], str]] = {
     "mirror": (
         _lazy(".pipeline.mirror"),
         "mirror [--apply] [--src DIR] [--target DIR] [--no-prune] [--force]"),
+    "media": (
+        _lazy(".pipeline.media_archive"),
+        "media sync-index|sync-inbody|pending|ingest-json|status … [--json]"),
 
     "stats": (_lazy(".reports.stats"), "stats [--json]"),
     "chart": (
@@ -304,7 +307,7 @@ _USAGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("采集与同步", (
         "clickup", "clickup-fillin", "clickup-push", "clickup-habit",
         "clickup-task", "clickup-pull", "clickup-done", "keepstrong",
-        "import", "promise-draft", "three-things-draft", "improve-draft", "mirror",
+        "import", "media", "promise-draft", "three-things-draft", "improve-draft", "mirror",
     )),
     ("复盘与分析", (
         "week", "week-done", "month", "finance", "review-quarter", "review-year", "persona",

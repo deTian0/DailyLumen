@@ -23,12 +23,25 @@ CREATE TABLE IF NOT EXISTS daily_reviews (
         CHECK (nap_min IS NULL OR nap_min >= 0),             -- 午睡时长 (min)
     deep_sleep_pct  INTEGER
         CHECK (deep_sleep_pct IS NULL OR (deep_sleep_pct BETWEEN 0 AND 100)),  -- 深睡占比 (%)
+    light_sleep_pct INTEGER
+        CHECK (light_sleep_pct IS NULL OR (light_sleep_pct BETWEEN 0 AND 100)), -- 浅睡占比 (%)
+    rem_sleep_pct   INTEGER
+        CHECK (rem_sleep_pct IS NULL OR (rem_sleep_pct BETWEEN 0 AND 100)),     -- REM 占比 (%)
     awake_count     INTEGER
         CHECK (awake_count IS NULL OR awake_count >= 0),     -- 夜间清醒次数
     -- 睡眠效率 / 入睡偏差（v18）：只记录 + 趋势，不参与四维评分、不催填
     sleep_efficiency_pct INTEGER
         CHECK (sleep_efficiency_pct IS NULL OR (sleep_efficiency_pct BETWEEN 0 AND 100)),  -- 睡眠效率 (%)
     bedtime_dev_min INTEGER,                    -- 入睡偏差(min)：晚=正、早=负（晚15→+15）
+    -- 睡眠健康体征（v21）：小米运动健康截图提取；客观生理恢复指标，不参与四维评分
+    sleep_hr_avg    REAL
+        CHECK (sleep_hr_avg IS NULL OR (sleep_hr_avg > 0 AND sleep_hr_avg < 250)),     -- 睡眠平均心率 (bpm)
+    sleep_spo2_avg  REAL
+        CHECK (sleep_spo2_avg IS NULL OR (sleep_spo2_avg BETWEEN 50 AND 100)),         -- 睡眠平均血氧 (%)
+    sleep_resp_avg  REAL
+        CHECK (sleep_resp_avg IS NULL OR (sleep_resp_avg > 0 AND sleep_resp_avg < 100)), -- 睡眠平均呼吸率 (次/分)
+    sleep_hrv_avg   REAL
+        CHECK (sleep_hrv_avg IS NULL OR (sleep_hrv_avg >= 0 AND sleep_hrv_avg < 500)), -- 睡眠平均 HRV (ms)
     exercise_min    INTEGER
         CHECK (exercise_min IS NULL OR exercise_min >= 0),
     exercise_src    TEXT                        -- 运动时长来源: 'record'=字段填报
@@ -54,6 +67,10 @@ CREATE TABLE IF NOT EXISTS daily_reviews (
         CHECK (phone_h IS NULL OR phone_h >= 0),
     steps           INTEGER
         CHECK (steps IS NULL OR steps >= 0),       -- 日步数（v16；客观采集，不评分）
+    active_kcal     INTEGER
+        CHECK (active_kcal IS NULL OR active_kcal >= 0),  -- 日常活动消耗 kcal（v21；活力指标）
+    active_min      INTEGER
+        CHECK (active_min IS NULL OR active_min >= 0),    -- 日常活动时长 min（v21；活力指标）
 
     -- 工作 / 学习 / 生活
     deepwork_h      REAL
@@ -217,6 +234,8 @@ CREATE TABLE IF NOT EXISTS nutrition_items (
         CHECK (carb_g IS NULL OR (carb_g >= 0 AND carb_g <= 1000)),
     fat_g     REAL
         CHECK (fat_g IS NULL OR (fat_g >= 0 AND fat_g <= 500)),
+    amount_text TEXT,                              -- 份量/克重原文（v21，如 '180.0克'）
+    eaten_at  TEXT,                                -- 进食/记录时间（v21，如 '21:29'）
     note      TEXT,
     PRIMARY KEY (date, seq)
 );
@@ -409,4 +428,108 @@ CREATE TABLE IF NOT EXISTS fin_budgets (
     amount     REAL NOT NULL CHECK (amount >= 0),
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     PRIMARY KEY (month, cat1)
+);
+
+-- ===========================================================================
+-- 照片信息资产与细粒度生理/有氧/体成分明细（v21）
+-- 全部为客观采集数据，不参与四维评分；图片原文件留在磁盘，库里只存路径与 MD5。
+-- ===========================================================================
+
+-- 小时级屏幕使用分布（v21）：还原系统屏幕统计 24 小时柱状图
+CREATE TABLE IF NOT EXISTS screen_hourly (
+    date        TEXT NOT NULL,
+    hour        INTEGER NOT NULL
+        CHECK (hour BETWEEN 0 AND 23),
+    minutes     REAL NOT NULL
+        CHECK (minutes >= 0 AND minutes <= 60),
+    source_kind TEXT NOT NULL DEFAULT 'screenshot'
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    PRIMARY KEY (date, hour, source_kind)
+);
+
+-- 骑行 / 通勤有氧订单明细（v21）：美团单车等单次有氧记录
+CREATE TABLE IF NOT EXISTS cardio_rides (
+    ride_key     TEXT PRIMARY KEY,
+    date         TEXT NOT NULL,
+    started_at   TEXT,
+    duration_sec INTEGER
+        CHECK (duration_sec IS NULL OR duration_sec >= 0),
+    distance_km  REAL
+        CHECK (distance_km IS NULL OR distance_km >= 0),
+    kcal         REAL
+        CHECK (kcal IS NULL OR kcal >= 0),
+    carbon_g     REAL
+        CHECK (carbon_g IS NULL OR carbon_g >= 0),
+    saved_yuan   REAL
+        CHECK (saved_yuan IS NULL OR saved_yuan >= 0),
+    platform     TEXT NOT NULL DEFAULT 'meituan',
+    route_hint   TEXT,
+    raw_hash     TEXT,
+    note         TEXT
+);
+
+-- InBody 专业体成分报告（v21）：完整保留标量 + 五节段均衡 + 多频生物电阻抗
+CREATE TABLE IF NOT EXISTS inbody_reports (
+    measured_at                 TEXT PRIMARY KEY,
+    date                        TEXT NOT NULL,
+    device                      TEXT,
+    inbody_score                INTEGER
+        CHECK (inbody_score IS NULL OR (inbody_score BETWEEN 0 AND 120)),
+    weight_kg                   REAL
+        CHECK (weight_kg IS NULL OR (weight_kg > 0 AND weight_kg < 400)),
+    skeletal_muscle_kg          REAL
+        CHECK (skeletal_muscle_kg IS NULL OR skeletal_muscle_kg >= 0),
+    body_fat_mass_kg            REAL
+        CHECK (body_fat_mass_kg IS NULL OR body_fat_mass_kg >= 0),
+    muscle_mass_kg              REAL
+        CHECK (muscle_mass_kg IS NULL OR muscle_mass_kg >= 0),
+    lean_body_mass_kg           REAL
+        CHECK (lean_body_mass_kg IS NULL OR lean_body_mass_kg >= 0),
+    body_fat_pct                REAL
+        CHECK (body_fat_pct IS NULL OR (body_fat_pct BETWEEN 0 AND 70)),
+    bmi                         REAL
+        CHECK (bmi IS NULL OR (bmi > 0 AND bmi < 100)),
+    total_body_water_l          REAL,
+    intracellular_water_l       REAL,
+    extracellular_water_l       REAL,
+    ecw_ratio                   REAL,
+    protein_kg                  REAL,
+    mineral_kg                  REAL,
+    bone_mineral_kg             REAL,
+    body_cell_mass_kg           REAL,
+    bmr_kcal                    INTEGER,
+    visceral_fat_level          INTEGER,
+    waist_hip_ratio             REAL,
+    obesity_degree_pct          REAL,
+    arm_circumference_cm        REAL,
+    arm_muscle_circumference_cm REAL,
+    smi                         REAL,
+    recommended_kcal            INTEGER,
+    target_weight_kg            REAL,
+    weight_control_kg           REAL,
+    fat_control_kg              REAL,
+    muscle_control_kg           REAL,
+    segments_json               TEXT,
+    impedance_json              TEXT,
+    assessment_json             TEXT,
+    images_json                 TEXT,
+    raw_json                    TEXT
+);
+
+-- 照片资产台账（v21）：索引历史归档照片，按 extracted_ver 支持未来扩字段增量回溯
+CREATE TABLE IF NOT EXISTS media_assets (
+    md5           TEXT PRIMARY KEY,
+    archive_date  TEXT,
+    biz_date      TEXT,
+    category      TEXT NOT NULL DEFAULT 'unknown',
+    source        TEXT,
+    captured_at   TEXT,
+    orig_path     TEXT,
+    archive_path  TEXT NOT NULL,
+    size_kb       REAL
+        CHECK (size_kb IS NULL OR size_kb >= 0),
+    extracted_ver INTEGER NOT NULL DEFAULT 0
+        CHECK (extracted_ver >= 0),
+    extracted_at  TEXT,
+    note          TEXT
 );

@@ -4,18 +4,21 @@ from __future__ import annotations
 import sqlite3
 
 # 当前 schema 版本（改动 schema.sql 结构时必须 +1 并新增对应迁移函数）
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 # 数据表所有列（顺序即 upsert 列顺序）
 COLUMNS = [
     "date", "weekday", "iso_week", "month", "training_day",
     "sleep_h", "sleep_quality", "bedtime",
-    "wake_time", "nap_min", "deep_sleep_pct", "awake_count",
+    "wake_time", "nap_min", "deep_sleep_pct",
+    "light_sleep_pct", "rem_sleep_pct", "awake_count",
     "sleep_efficiency_pct", "bedtime_dev_min",
+    "sleep_hr_avg", "sleep_spo2_avg", "sleep_resp_avg", "sleep_hrv_avg",
     "exercise_min", "exercise_src",
     "commute_done",
     "diet_kcal", "carbs_g", "fat_g", "protein_g",
-    "meals_count", "breakfast_on_time", "phone_h", "steps",
+    "meals_count", "breakfast_on_time", "phone_h",
+    "steps", "active_kcal", "active_min",
     "deepwork_h", "learn_h", "life_h", "energy", "mood",
     "health_score", "work_score", "learn_score", "life_score",
     "system_score", "summary", "raw_path", "ingested_at",
@@ -59,6 +62,21 @@ _ADD_COLUMNS = [
     # ALTER 加不了 CHECK（SQLite 限制），新库走 schema.sql 带约束、老库升级无约束。
     ("sleep_efficiency_pct", "ALTER TABLE daily_reviews ADD COLUMN sleep_efficiency_pct INTEGER"),
     ("bedtime_dev_min", "ALTER TABLE daily_reviews ADD COLUMN bedtime_dev_min INTEGER"),
+    # v20 -> v21：睡眠分期、睡眠健康体征（心率/血氧/呼吸率/HRV）、日常活力（消耗/时长）
+    ("light_sleep_pct", "ALTER TABLE daily_reviews ADD COLUMN light_sleep_pct INTEGER"),
+    ("rem_sleep_pct", "ALTER TABLE daily_reviews ADD COLUMN rem_sleep_pct INTEGER"),
+    ("sleep_hr_avg", "ALTER TABLE daily_reviews ADD COLUMN sleep_hr_avg REAL"),
+    ("sleep_spo2_avg", "ALTER TABLE daily_reviews ADD COLUMN sleep_spo2_avg REAL"),
+    ("sleep_resp_avg", "ALTER TABLE daily_reviews ADD COLUMN sleep_resp_avg REAL"),
+    ("sleep_hrv_avg", "ALTER TABLE daily_reviews ADD COLUMN sleep_hrv_avg REAL"),
+    ("active_kcal", "ALTER TABLE daily_reviews ADD COLUMN active_kcal INTEGER"),
+    ("active_min", "ALTER TABLE daily_reviews ADD COLUMN active_min INTEGER"),
+]
+
+# nutrition_items 增量补列（v20 -> v21）
+_ADD_NUTRITION_COLUMNS = [
+    ("amount_text", "ALTER TABLE nutrition_items ADD COLUMN amount_text TEXT"),
+    ("eaten_at", "ALTER TABLE nutrition_items ADD COLUMN eaten_at TEXT"),
 ]
 
 _TRACKS_DDL = """
@@ -95,6 +113,12 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_fin_txn_month ON fin_transactions(month, txn_type)",
     "CREATE INDEX IF NOT EXISTS ix_fin_txn_date ON fin_transactions(date)",
     "CREATE INDEX IF NOT EXISTS ix_fin_txn_cat ON fin_transactions(month, cat1, cat2)",
+    "CREATE INDEX IF NOT EXISTS idx_sh_date ON screen_hourly(date)",
+    "CREATE INDEX IF NOT EXISTS idx_cr_date ON cardio_rides(date)",
+    "CREATE INDEX IF NOT EXISTS idx_cr_hash ON cardio_rides(raw_hash)",
+    "CREATE INDEX IF NOT EXISTS idx_ir_date ON inbody_reports(date)",
+    "CREATE INDEX IF NOT EXISTS idx_ma_biz_date ON media_assets(biz_date)",
+    "CREATE INDEX IF NOT EXISTS idx_ma_cat_ver ON media_assets(category, extracted_ver)",
 ]
 
 # 体征表（v5）：与 schema.sql 对齐；迁移路径在 schema 未跑时也能建表
@@ -227,13 +251,16 @@ CREATE TABLE IF NOT EXISTS nutrition_items (
         CHECK (carb_g IS NULL OR (carb_g >= 0 AND carb_g <= 1000)),
     fat_g     REAL
         CHECK (fat_g IS NULL OR (fat_g >= 0 AND fat_g <= 500)),
+    amount_text TEXT,
+    eaten_at  TEXT,
     note      TEXT,
     PRIMARY KEY (date, seq)
 )
 """
 
 NUTRITION_COLUMNS = [
-    "date", "seq", "meal", "item", "kcal", "protein_g", "carb_g", "fat_g", "note",
+    "date", "seq", "meal", "item", "kcal", "protein_g", "carb_g", "fat_g",
+    "amount_text", "eaten_at", "note",
 ]
 
 # 承诺（v10 / M29）：改进点 + 明日 Top 3，独立指标区，**不参与四维评分**
@@ -499,4 +526,129 @@ FIN_TXN_COLUMNS = [
     "cat1", "cat2", "account", "account_to", "currency", "amount",
     "merchant", "project", "recorder", "note",
     "counts_in_spend", "counts_in_income", "import_id",
+]
+
+# --- v21：照片资产台账 & 细粒度明细（screen_hourly / cardio_rides / inbody_reports / media_assets）---
+_SCREEN_HOURLY_DDL = """
+CREATE TABLE IF NOT EXISTS screen_hourly (
+    date        TEXT NOT NULL,
+    hour        INTEGER NOT NULL
+        CHECK (hour BETWEEN 0 AND 23),
+    minutes     REAL NOT NULL
+        CHECK (minutes >= 0 AND minutes <= 60),
+    source_kind TEXT NOT NULL DEFAULT 'screenshot'
+        CHECK (source_kind IN ('screenshot', 'export_file', 'manual')),
+    PRIMARY KEY (date, hour, source_kind)
+)
+"""
+
+_CARDIO_RIDES_DDL = """
+CREATE TABLE IF NOT EXISTS cardio_rides (
+    ride_key     TEXT PRIMARY KEY,
+    date         TEXT NOT NULL,
+    started_at   TEXT,
+    duration_sec INTEGER
+        CHECK (duration_sec IS NULL OR duration_sec >= 0),
+    distance_km  REAL
+        CHECK (distance_km IS NULL OR distance_km >= 0),
+    kcal         REAL
+        CHECK (kcal IS NULL OR kcal >= 0),
+    carbon_g     REAL
+        CHECK (carbon_g IS NULL OR carbon_g >= 0),
+    saved_yuan   REAL
+        CHECK (saved_yuan IS NULL OR saved_yuan >= 0),
+    platform     TEXT NOT NULL DEFAULT 'meituan',
+    route_hint   TEXT,
+    raw_hash     TEXT,
+    note         TEXT
+)
+"""
+
+_INBODY_REPORTS_DDL = """
+CREATE TABLE IF NOT EXISTS inbody_reports (
+    measured_at                 TEXT PRIMARY KEY,
+    date                        TEXT NOT NULL,
+    device                      TEXT,
+    inbody_score                INTEGER
+        CHECK (inbody_score IS NULL OR (inbody_score BETWEEN 0 AND 120)),
+    weight_kg                   REAL
+        CHECK (weight_kg IS NULL OR (weight_kg > 0 AND weight_kg < 400)),
+    skeletal_muscle_kg          REAL
+        CHECK (skeletal_muscle_kg IS NULL OR skeletal_muscle_kg >= 0),
+    body_fat_mass_kg            REAL
+        CHECK (body_fat_mass_kg IS NULL OR body_fat_mass_kg >= 0),
+    muscle_mass_kg              REAL
+        CHECK (muscle_mass_kg IS NULL OR muscle_mass_kg >= 0),
+    lean_body_mass_kg           REAL
+        CHECK (lean_body_mass_kg IS NULL OR lean_body_mass_kg >= 0),
+    body_fat_pct                REAL
+        CHECK (body_fat_pct IS NULL OR (body_fat_pct BETWEEN 0 AND 70)),
+    bmi                         REAL
+        CHECK (bmi IS NULL OR (bmi > 0 AND bmi < 100)),
+    total_body_water_l          REAL,
+    intracellular_water_l       REAL,
+    extracellular_water_l       REAL,
+    ecw_ratio                   REAL,
+    protein_kg                  REAL,
+    mineral_kg                  REAL,
+    bone_mineral_kg             REAL,
+    body_cell_mass_kg           REAL,
+    bmr_kcal                    INTEGER,
+    visceral_fat_level          INTEGER,
+    waist_hip_ratio             REAL,
+    obesity_degree_pct          REAL,
+    arm_circumference_cm        REAL,
+    arm_muscle_circumference_cm REAL,
+    smi                         REAL,
+    recommended_kcal            INTEGER,
+    target_weight_kg            REAL,
+    weight_control_kg           REAL,
+    fat_control_kg              REAL,
+    muscle_control_kg           REAL,
+    segments_json               TEXT,
+    impedance_json              TEXT,
+    assessment_json             TEXT,
+    images_json                 TEXT,
+    raw_json                    TEXT
+)
+"""
+
+_MEDIA_ASSETS_DDL = """
+CREATE TABLE IF NOT EXISTS media_assets (
+    md5           TEXT PRIMARY KEY,
+    archive_date  TEXT,
+    biz_date      TEXT,
+    category      TEXT NOT NULL DEFAULT 'unknown',
+    source        TEXT,
+    captured_at   TEXT,
+    orig_path     TEXT,
+    archive_path  TEXT NOT NULL,
+    size_kb       REAL
+        CHECK (size_kb IS NULL OR size_kb >= 0),
+    extracted_ver INTEGER NOT NULL DEFAULT 0
+        CHECK (extracted_ver >= 0),
+    extracted_at  TEXT,
+    note          TEXT
+)
+"""
+
+SCREEN_HOURLY_COLUMNS = ["date", "hour", "minutes", "source_kind"]
+CARDIO_RIDES_COLUMNS = [
+    "ride_key", "date", "started_at", "duration_sec", "distance_km",
+    "kcal", "carbon_g", "saved_yuan", "platform", "route_hint", "raw_hash", "note",
+]
+INBODY_REPORTS_COLUMNS = [
+    "measured_at", "date", "device", "inbody_score",
+    "weight_kg", "skeletal_muscle_kg", "body_fat_mass_kg", "muscle_mass_kg",
+    "lean_body_mass_kg", "body_fat_pct", "bmi",
+    "total_body_water_l", "intracellular_water_l", "extracellular_water_l", "ecw_ratio",
+    "protein_kg", "mineral_kg", "bone_mineral_kg", "body_cell_mass_kg",
+    "bmr_kcal", "visceral_fat_level", "waist_hip_ratio", "obesity_degree_pct",
+    "arm_circumference_cm", "arm_muscle_circumference_cm", "smi", "recommended_kcal",
+    "target_weight_kg", "weight_control_kg", "fat_control_kg", "muscle_control_kg",
+    "segments_json", "impedance_json", "assessment_json", "images_json", "raw_json",
+]
+MEDIA_ASSETS_COLUMNS = [
+    "md5", "archive_date", "biz_date", "category", "source", "captured_at",
+    "orig_path", "archive_path", "size_kb", "extracted_ver", "extracted_at", "note",
 ]

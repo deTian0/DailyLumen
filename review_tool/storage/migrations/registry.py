@@ -55,6 +55,7 @@ MIGRATIONS: tuple[MigrationSpec, ...] = (
     MigrationSpec(18, "018_sleep_efficiency_regularity", "daily_reviews 新增 sleep_efficiency_pct / bedtime_dev_min"),
     MigrationSpec(19, "019_learning_cards", "新增 learning_cards / card_reviews 卡片间隔重复表"),
     MigrationSpec(20, "020_finance_tables", "新增 fin_transactions / fin_balance_snapshots / fin_budgets / fin_txn_overrides 财务表"),
+    MigrationSpec(21, "021_media_assets_and_details", "扩展睡眠分期/体征/活力与食物份量列，新增 screen_hourly / cardio_rides / inbody_reports / media_assets 表"),
 )
 
 

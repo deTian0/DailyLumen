@@ -80,6 +80,14 @@ class TestExampleDb(unittest.TestCase):
             self.conn.execute("SELECT COUNT(*) FROM learning_cards").fetchone()[0], 0)
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM card_reviews").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM screen_hourly").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM cardio_rides").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM inbody_reports").fetchone()[0], 0)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM media_assets").fetchone()[0], 0)
 
     def test_body_metrics_table_present(self):
         """v5：空模板必须带 body_metrics（含 CHECK）。"""
@@ -158,7 +166,7 @@ class TestExampleDb(unittest.TestCase):
         self.assertEqual(
             cols,
             ["date", "seq", "meal", "item", "kcal",
-             "protein_g", "carb_g", "fat_g", "note"],
+             "protein_g", "carb_g", "fat_g", "amount_text", "eaten_at", "note"],
         )
         ddl = _ddl(self.conn, "nutrition_items")
         self.assertIn("'breakfast'", ddl)
